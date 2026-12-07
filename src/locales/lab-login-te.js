@@ -1,0 +1,22 @@
+export const labLoginTe={
+  'Precision in':'ప్రతి పరీక్షలోనూ',
+  'Every Test':'ఖచ్చితత్వం',
+  'Reliable laboratory services for healthier tribal communities.':'ఆరోగ్యకరమైన గిరిజన సమాజాల కోసం విశ్వసనీయ ప్రయోగశాల సేవలు.',
+  'Sample':'నమూనా',
+  'Management':'నిర్వహణ',
+  'CBC':'CBC',
+  'Analysis':'విశ్లేషణ',
+  'Laboratory':'ప్రయోగశాల',
+  'Reports':'నివేదికలు',
+  'Quality':'నాణ్యత',
+  'Control':'నియంత్రణ',
+  'Laboratory Technician Portal':'ప్రయోగశాల సాంకేతిక నిపుణుల పోర్టల్',
+  'Secure access to laboratory services':'ప్రయోగశాల సేవలకు సురక్షిత ప్రవేశం',
+  'Technician ID / Email':'సాంకేతిక నిపుణుల ID / ఈమెయిల్',
+  'Contact Support':'సహాయాన్ని సంప్రదించండి',
+  'Technician ID':'సాంకేతిక నిపుణుల ID',
+  'Passkey sign-in is not configured for this workspace. Use your laboratory email or Technician ID and password.':'ఈ వేదికలో పాస్‌కీ ప్రవేశం ఏర్పాటు చేయబడలేదు. మీ ప్రయోగశాల ఈమెయిల్ లేదా సాంకేతిక నిపుణుల ID మరియు పాస్‌వర్డ్‌తో ప్రవేశించండి.',
+  'Check your laboratory email or Technician ID and password, then try again.':'మీ ప్రయోగశాల ఈమెయిల్ లేదా సాంకేతిక నిపుణుల ID మరియు పాస్‌వర్డ్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి.',
+  'Password recovery is not connected. Use the workspace account below or contact your laboratory supervisor.':'పాస్‌వర్డ్ పునరుద్ధరణ అనుసంధానించబడలేదు. క్రింది ఖాతా వివరాలతో ప్రవేశించండి లేదా మీ ప్రయోగశాల పర్యవేక్షకులను సంప్రదించండి.',
+  'Use these workspace credentials to sign in. For access changes, contact your laboratory supervisor.':'ఈ ఖాతా వివరాలతో ప్రవేశించండి. ప్రవేశ అనుమతుల్లో మార్పుల కోసం మీ ప్రయోగశాల పర్యవేక్షకులను సంప్రదించండి.'
+};

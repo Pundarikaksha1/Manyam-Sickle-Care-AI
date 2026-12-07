@@ -1,0 +1,20 @@
+export const adminLoginTe={
+  'Administrator Portal':'నిర్వాహక పోర్టల్',
+  'Portal':'పోర్టల్',
+  'Manage patients, screenings, facilities, programs and community health services across Manyam.':'మన్యం అంతటా రోగులు, స్క్రీనింగ్‌లు, ఆరోగ్య కేంద్రాలు, కార్యక్రమాలు మరియు సామాజిక ఆరోగ్య సేవలను నిర్వహించండి.',
+  'System Administration':'వ్యవస్థ నిర్వహణ',
+  'User & Role Management':'వినియోగదారు & పాత్ర నిర్వహణ',
+  'Data & Reports Analytics':'డేటా & నివేదికల విశ్లేషణ',
+  'Secure & Compliant':'సురక్షితమైన & నిబంధనలకు అనుగుణమైనది',
+  'Secure access to Manyam SickleCare AI':'మన్యం సికిల్‌కేర్ AI‌కు సురక్షిత ప్రవేశం',
+  'Admin ID / Email':'నిర్వాహక ID / ఈమెయిల్',
+  'Remember me':'నన్ను గుర్తుంచుకోండి',
+  'Forgot password?':'పాస్‌వర్డ్ మర్చిపోయారా?',
+  'Secure Sign In':'సురక్షితంగా ప్రవేశించండి',
+  'Sign in with Passkey':'పాస్‌కీతో ప్రవేశించండి',
+  'Passkey sign-in':'పాస్‌కీ ప్రవేశం',
+  'Admin ID':'నిర్వాహక ID',
+  'Passkey sign-in is not configured for this workspace. Use your administrator email or Admin ID and password.':'ఈ వేదికలో పాస్‌కీ ప్రవేశం ఏర్పాటు చేయబడలేదు. మీ నిర్వాహక ఈమెయిల్ లేదా నిర్వాహక ID మరియు పాస్‌వర్డ్‌తో ప్రవేశించండి.',
+  'Check your administrator email or Admin ID and password, then try again.':'మీ నిర్వాహక ఈమెయిల్ లేదా నిర్వాహక ID మరియు పాస్‌వర్డ్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి.',
+  'Remember me stores only your username on this device, never your password.':'గుర్తుంచుకునే ఎంపిక ఈ పరికరంలో వినియోగదారు పేరును మాత్రమే భద్రపరుస్తుంది. పాస్‌వర్డ్‌ను భద్రపరచదు.'
+};

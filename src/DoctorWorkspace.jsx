@@ -1,0 +1,185 @@
+import React, { createContext, useContext, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CalendarDays, CheckCircle2, ClipboardCheck, FileText, Search, ShieldCheck, Stethoscope, Users } from 'lucide-react';
+import { useApp } from './appContext';
+import { useI18n } from './i18n';
+import './doctor-workspace.css';
+
+const assignedPatientIds = new Set(['MS-2041', 'MS-2042', 'MS-2043', 'MS-2044', 'MS-2045']);
+const DoctorContext = createContext(null);
+const initialReports = [
+  {
+    sampleId: 'LAB-2404', patientId: 'MS-2044', receivedAt: '2026-12-06', status: 'Pending review',
+    smearImage: '/reports/demo-smear.svg',
+    ai: { kind: 'Fixed demonstration screening', detected: 128, potentiallyAbnormal: 16 },
+    lab: { test: 'Complete blood count', values: 'Illustrative haemoglobin 11.8 g/dL', observations: 'Synthetic laboratory observation.' },
+  },
+  {
+    sampleId: 'LAB-2301', patientId: 'MS-2042', receivedAt: '2026-12-04', status: 'Pending review',
+    smearImage: '/reports/demo-smear.svg',
+    ai: { kind: 'Fixed demonstration screening', detected: 128, potentiallyAbnormal: 16 },
+    lab: { test: 'HPLC', values: 'Illustrative HbA 96%, HbA2 3%, HbF 1%', observations: 'Synthetic haemoglobin fractions entered by a sample technician.' },
+  },
+];
+const initialFollowUps = [
+  { patientId: 'MS-2041', date: '2026-12-02', ashaId: 'ASHA-001', status: 'Due' },
+  { patientId: 'MS-2045', date: '2026-12-07', ashaId: 'ASHA-001', status: 'Due' },
+];
+const isHaemoglobinTest = report => ['HPLC', 'Haemoglobin electrophoresis'].includes(report?.lab?.test);
+
+export function DoctorProvider({ children }) {
+  const [reports, setReports] = useState(initialReports);
+  const [assessments, setAssessments] = useState({});
+  const [followUps, setFollowUps] = useState(initialFollowUps);
+  const [handoffPatientId, setHandoffPatientId] = useState(null);
+  const saveAssessment = (patientId, value) => setAssessments(current => ({ ...current, [patientId]: value }));
+  const setReportStatus = (sampleId, status) => setReports(current => current.map(report => report.sampleId === sampleId ? { ...report, status } : report));
+  const scheduleFollowUp = value => setFollowUps(current => [...current.filter(item => item.patientId !== value.patientId), value]);
+  return <DoctorContext.Provider value={{ reports, assessments, followUps, handoffPatientId, setHandoffPatientId, saveAssessment, setReportStatus, scheduleFollowUp }}>{children}</DoctorContext.Provider>;
+}
+
+function useDoctor() { return useContext(DoctorContext); }
+function useAssignedPatients() {
+  const { records } = useApp();
+  return records.filter(patient => assignedPatientIds.has(patient.id));
+}
+function latestReport(reports, patientId) { return reports.find(report => report.patientId === patientId); }
+function screeningHistory(patient) {
+  const noted = patient.notes?.['Previous screening history'];
+  if (noted) return noted;
+  if (patient.status === 'Screening complete') return `Screening complete · ${patient.date || 'date not recorded'}`;
+  if (patient.status === 'Lab confirmation') return 'Lab confirmation pending';
+  return 'Not recorded';
+}
+function Status({ value }) {
+  const { tr } = useI18n();
+  const tone = value === 'Verified' || value === 'Scheduled' ? 'done' : value === 'Additional testing requested' ? 'caution' : 'neutral';
+  return <span className={`doctor-status ${tone}`}>{tr(value)}</span>;
+}
+function Header({ eyebrow, title, description }) {
+  const { tr } = useI18n();
+  return <header className="doctor-heading"><span className="doctor-kicker">{tr(eyebrow)}</span><h1>{tr(title)}</h1><p>{tr(description)}</p></header>;
+}
+function DemoNote() {
+  const { tr } = useI18n();
+  return <div className="doctor-demo"><ShieldCheck size={17} aria-hidden="true" />{tr('Doctor workspace demonstration. Use synthetic records only; changes reset on reload or sign-out.')}</div>;
+}
+
+function Dashboard() {
+  const { tr } = useI18n();
+  const patients = useAssignedPatients();
+  const { reports, followUps } = useDoctor();
+  const recent = [...reports].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  const stats = [
+    [Users, patients.length, 'Assigned patients'],
+    [FileText, reports.filter(report => report.status !== 'Verified').length, 'Pending reports'],
+    [ClipboardCheck, reports.filter(report => report.status === 'Verified').length, 'Verified reports'],
+    [CalendarDays, followUps.filter(item => item.status === 'Due').length, 'Follow-ups due'],
+  ];
+  return <div className="doctor-page"><Header eyebrow="DOCTOR WORKSPACE" title="Doctor dashboard" description="Review assigned sample patients, incoming reports and follow-ups." /><DemoNote />
+    <section className="doctor-stats" aria-label={tr('Doctor statistics')}>{stats.map(([Icon, count, label]) => <article className="doctor-stat" key={label}><span className="doctor-stat-icon"><Icon size={21} aria-hidden="true" /></span><strong>{count}</strong><span>{tr(label)}</span></article>)}</section>
+    <section className="doctor-card"><div className="doctor-section-heading"><div><h2>{tr('Recently received laboratory reports')}</h2><p>{tr('Illustrative laboratory handoffs; no live lab delivery is connected.')}</p></div><Link className="doctor-link" to="/reports">{tr('View reports')}</Link></div><div className="doctor-list">{recent.map(report => <Link className="doctor-list-row" key={report.sampleId} to={`/reports?report=${encodeURIComponent(report.sampleId)}`}><span><strong>{report.sampleId}</strong><small>{tr('Patient ID')} {report.patientId} · {report.receivedAt}</small></span><Status value={report.status} /></Link>)}</div></section>
+  </div>;
+}
+
+function PatientDetails({ patient, reports }) {
+  const { tr } = useI18n();
+  if (!patient) return null;
+  const notes = patient.notes || {};
+  const previous = reports.filter(report => report.patientId === patient.id);
+  return <section className="doctor-card doctor-patient-detail" aria-label={tr('Authorized patient record')}><div className="doctor-section-heading"><div><h2>{patient.name}</h2><p>{patient.id} · {patient.village}</p></div><Link className="doctor-link" to={`/clinical-assessment?patient=${encodeURIComponent(patient.id)}`}>{tr('Open clinical assessment')}</Link></div>
+    <dl className="doctor-facts"><div><dt>{tr('Patient ID')}</dt><dd>{patient.id}</dd></div><div><dt>{tr('Age')}</dt><dd>{patient.age ?? tr('Not recorded')}</dd></div><div><dt>{tr('Village')}</dt><dd>{patient.village || tr('Not recorded')}</dd></div><div><dt>{tr('Screening status')}</dt><dd>{tr(patient.status || 'Not recorded')}</dd></div></dl>
+    <div className="doctor-history"><section><h3>{tr('Medical history')}</h3><p>{notes['Existing health conditions'] || tr('Not recorded')}</p></section><section><h3>{tr('Family history')}</h3><p>{notes['Family medical history'] || tr('Not recorded')}</p></section><section><h3>{tr('Screening history')}</h3><p>{tr(screeningHistory(patient))}</p></section><section><h3>{tr('Previous medical reports')}</h3>{previous.length ? previous.map(report => <Link key={report.sampleId} className="doctor-link" to={`/reports?report=${encodeURIComponent(report.sampleId)}`}>{report.sampleId} · {tr(report.lab.test)} · {tr(report.status)}</Link>) : <p>{notes['Previous laboratory results'] || tr('Not recorded')}</p>}</section></div>
+  </section>;
+}
+
+function Patients() {
+  const { tr } = useI18n();
+  const patients = useAssignedPatients();
+  const { reports } = useDoctor();
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('All statuses');
+  const filtered = patients.filter(patient => (filter === 'All statuses' || patient.status === filter) && `${patient.id} ${patient.name} ${patient.village}`.toLowerCase().includes(query.toLowerCase()));
+  const selected = filtered.find(patient => patient.id === params.get('patient')) || filtered[0];
+  return <div className="doctor-page"><Header eyebrow="ASSIGNED CARE" title="Patients" description="Search and review only the synthetic patients assigned to this doctor account." /><DemoNote />
+    <div className="doctor-two-col"><section className="doctor-card"><div className="doctor-section-heading"><h2>{tr('Assigned patient records')}</h2><span className="doctor-count">{patients.length}</span></div><label className="doctor-search"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} aria-label={tr('Search patients')} placeholder={tr('Search patients')} /></label><label className="doctor-field">{tr('Screening status filter')}<select value={filter} onChange={event => setFilter(event.target.value)}>{['All statuses', 'Screening complete', 'Lab confirmation', 'Follow-up due', 'Registered'].map(value => <option key={value} value={value}>{tr(value)}</option>)}</select></label><div className="doctor-list">{filtered.map(patient => <button type="button" key={patient.id} className={`doctor-list-row ${selected?.id === patient.id ? 'selected' : ''}`} onClick={() => setParams({ patient: patient.id })}><span><strong>{patient.name}</strong><small>{patient.id} · {patient.village}</small></span><Status value={patient.status} /></button>)}</div>{!filtered.length && <p className="doctor-empty">{tr('No assigned sample patients match your search.')}</p>}</section><PatientDetails patient={selected} reports={reports} /></div>
+  </div>;
+}
+
+function ReportDetails({ report, onRequestTesting }) {
+  const { tr } = useI18n();
+  if (!report) return null;
+  return <section className="doctor-card doctor-report-detail" aria-label={tr('Laboratory report detail')}><div className="doctor-section-heading"><div><h2>{report.sampleId}</h2><p>{tr('Patient ID')} {report.patientId} · {report.receivedAt}</p></div><Status value={report.status} /></div>
+    <figure className="doctor-smear"><img src={report.smearImage} alt={tr('Illustrative blood smear, not a patient specimen')} /><figcaption>{tr('Illustrative image only. The submitted patient smear is unavailable in this demonstration.')}</figcaption></figure>
+    <div className="doctor-report-grid"><section><h3>{tr('AI screening findings')}</h3><p className="doctor-muted">{tr('Fixed demonstration values; not derived from this smear image.')}</p><dl><div><dt>{tr('Detected cells')}</dt><dd>{report.ai.detected}</dd></div><div><dt>{tr('Potentially abnormal')}</dt><dd>{report.ai.potentiallyAbnormal}</dd></div></dl><p className="doctor-safety">{tr('AI screening is not a confirmed diagnosis.')}</p></section><section><h3>{tr('Laboratory observations')}</h3><p>{report.lab.observations}</p><h3>{tr('Laboratory test result')}</h3><p><strong>{tr(report.lab.test)}</strong> · {report.lab.values}</p>{!isHaemoglobinTest(report) && <p className="doctor-safety">{tr('CBC alone does not confirm sickle cell status.')}</p>}</section></div>
+    <div className="doctor-actions"><Link className="doctor-primary" to={`/clinical-assessment?patient=${encodeURIComponent(report.patientId)}`}>{tr('Review in clinical assessment')}</Link>{report.status === 'Pending review' && <button type="button" className="doctor-secondary" onClick={() => onRequestTesting(report.sampleId)}>{tr('Request additional testing')}</button>}</div>
+  </section>;
+}
+
+function Reports() {
+  const { tr } = useI18n();
+  const { reports, setReportStatus } = useDoctor();
+  const [params, setParams] = useSearchParams();
+  const [message, setMessage] = useState('');
+  const selected = reports.find(report => report.sampleId === params.get('report')) || reports[0];
+  function requestTesting(sampleId) { setReportStatus(sampleId, 'Additional testing requested'); setMessage('Additional testing marked in this demonstration. No laboratory was contacted.'); }
+  return <div className="doctor-page"><Header eyebrow="LABORATORY HANDOFF" title="Reports" description="Review illustrative technician submissions before recording a clinical assessment." /><DemoNote /><p className="doctor-safety">{tr('Report review and additional-testing requests are local demonstrations. No laboratory or clinician is contacted.')}</p><p className="doctor-message" role="status">{tr(message)}</p>
+    <div className="doctor-two-col"><section className="doctor-card"><div className="doctor-section-heading"><h2>{tr('Received reports')}</h2><span className="doctor-count">{reports.length}</span></div><div className="doctor-list">{reports.map(report => <button type="button" key={report.sampleId} className={`doctor-list-row ${selected?.sampleId === report.sampleId ? 'selected' : ''}`} onClick={() => setParams({ report: report.sampleId })}><span><strong>{report.sampleId}</strong><small>{tr('Patient ID')} {report.patientId} · {tr(report.lab.test)}</small></span><Status value={report.status} /></button>)}</div></section><ReportDetails report={selected} onRequestTesting={requestTesting} /></div>
+  </div>;
+}
+
+function ClinicalAssessment() {
+  const { tr } = useI18n();
+  const patients = useAssignedPatients();
+  const { reports, assessments, saveAssessment, setReportStatus } = useDoctor();
+  const [params, setParams] = useSearchParams();
+  const selectedId = patients.some(patient => patient.id === params.get('patient')) ? params.get('patient') : patients[0]?.id;
+  const patient = patients.find(item => item.id === selectedId);
+  const report = latestReport(reports, selectedId);
+  const saved = assessments[selectedId] || {};
+  const [form, setForm] = useState(saved);
+  const [reviewed, setReviewed] = useState(false);
+  const [message, setMessage] = useState('');
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  React.useEffect(() => { setForm(assessments[selectedId] || {}); setReviewed(false); setMessage(''); }, [selectedId]);
+  const update = (field, value) => setForm(current => ({ ...current, [field]: value }));
+  const canSave = Boolean(form.observations?.trim() || form.diagnosis?.trim() || form.recommendations?.trim() || form.referralDetails?.trim() || form.followUpDate);
+  const canVerify = Boolean(report && report.status === 'Pending review' && isHaemoglobinTest(report) && reviewed && form.observations?.trim() && (!form.followUpDate || form.followUpDate >= today));
+  function save(verify) {
+    if (!patient || !canSave || (verify && !canVerify)) return;
+    if (form.followUpDate && form.followUpDate < today) { setMessage('Choose a follow-up date that is not in the past.'); return; }
+    saveAssessment(patient.id, { ...form, verified: Boolean(verify), reportId: report?.sampleId || null });
+    if (verify) setReportStatus(report.sampleId, 'Verified');
+    setMessage(verify ? 'Demo report verified by the doctor in this browser session. No diagnosis was generated.' : 'Clinical assessment draft saved in this browser session.');
+  }
+  if (!patient) return <div className="doctor-page"><DemoNote /><p>{tr('No assigned sample patient is available.')}</p></div>;
+  return <div className="doctor-page"><Header eyebrow="CLINICAL REVIEW" title="Clinical assessment" description="Document your own assessment using patient history and supplied laboratory evidence." /><DemoNote /><div className="doctor-two-col"><section className="doctor-card"><h2>{tr('Patient and laboratory context')}</h2><dl className="doctor-facts"><div><dt>{tr('Patient ID')}</dt><dd>{patient.id}</dd></div><div><dt>{tr('Patient name')}</dt><dd>{patient.name}</dd></div><div><dt>{tr('Age')}</dt><dd>{patient.age ?? tr('Not recorded')}</dd></div><div><dt>{tr('Village')}</dt><dd>{patient.village}</dd></div></dl><label className="doctor-field">{tr('Select patient')}<select value={patient.id} onChange={event => setParams({ patient: event.target.value })}>{patients.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select></label><div className="doctor-context"><h3>{tr('Laboratory findings')}</h3>{report ? <><p><strong>{report.sampleId} · {tr(report.lab.test)}</strong></p><p>{report.lab.values}</p><p>{tr('AI screening: fixed demonstration only; not a diagnosis.')}</p><Status value={report.status} /></> : <p>{tr('No submitted sample laboratory report is available for this patient.')}</p>}</div></section><section className="doctor-card"><h2>{tr('Doctor-entered assessment')}</h2><p className="doctor-muted">{tr('No diagnosis or medication is generated from AI findings. Enter only your own reviewed clinical decisions.')}</p><fieldset className="doctor-form" disabled={report?.status === 'Verified'}><label>{tr('Clinical observations')}<textarea rows={3} value={form.observations || ''} onChange={event => update('observations', event.target.value)} maxLength={500} /></label><label>{tr('Confirmed clinical diagnosis (optional)')}<textarea rows={2} value={form.diagnosis || ''} onChange={event => update('diagnosis', event.target.value)} maxLength={300} disabled={!isHaemoglobinTest(report)} placeholder={tr(isHaemoglobinTest(report) ? 'Enter only if supported by your clinical review.' : 'A haemoglobin test is required before entering a confirmed diagnosis.')} /></label><label>{tr('Medical recommendations')}<textarea rows={3} value={form.recommendations || ''} onChange={event => update('recommendations', event.target.value)} maxLength={500} placeholder={tr('Clinician-entered recommendations only')} /></label><label>{tr('Referral details, if required')}<textarea rows={2} value={form.referralDetails || ''} onChange={event => update('referralDetails', event.target.value)} maxLength={300} /></label><label>{tr('Follow-up date')}<input type="date" min={today} value={form.followUpDate || ''} onChange={event => update('followUpDate', event.target.value)} /></label><label className="doctor-check"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} />{tr('I reviewed the source laboratory result and patient context myself.')}</label><div className="doctor-actions"><button type="button" className="doctor-secondary" disabled={!canSave} onClick={() => save(false)}>{tr('Save assessment')}</button><button type="button" className="doctor-primary" disabled={!canVerify} onClick={() => save(true)}>{tr('Save and Verify Report')}</button></div><p className="doctor-message" role="status">{tr(message)}</p>{!isHaemoglobinTest(report) && <p className="doctor-safety">{tr('Verification in this demo requires a submitted haemoglobin test such as HPLC or electrophoresis; CBC and AI preview alone are insufficient.')}</p>}</fieldset></section></div></div>;
+}
+
+function FollowUps() {
+  const { tr } = useI18n();
+  const patients = useAssignedPatients();
+  const { reports, assessments, followUps, handoffPatientId, setHandoffPatientId, scheduleFollowUp } = useDoctor();
+  const [patientId, setPatientId] = useState(patients[0]?.id || '');
+  const [date, setDate] = useState('');
+  const [message, setMessage] = useState('');
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function schedule(event) {
+    event.preventDefault();
+    if (!patients.some(patient => patient.id === patientId) || !date || date < today) { setMessage('Choose an assigned patient and a future follow-up date.'); return; }
+    scheduleFollowUp({ patientId, date, ashaId: 'ASHA-001', status: 'Scheduled' });
+    setMessage('Sample follow-up scheduled in this browser session. No ASHA worker was contacted.');
+  }
+  function canPrepare(item) { return Boolean(assessments[item.patientId]?.recommendations?.trim() && reports.some(report => report.patientId === item.patientId && report.status === 'Verified')); }
+  const selectedHandoff = followUps.find(item => item.patientId === handoffPatientId);
+  return <div className="doctor-page"><Header eyebrow="CONTINUITY OF CARE" title="Follow-ups" description="Plan sample visits and prepare verified guidance for the assigned ASHA worker." /><DemoNote /><div className="doctor-two-col"><section className="doctor-card"><h2>{tr('Schedule follow-up')}</h2><p className="doctor-muted">{tr('Scheduling and handoffs are local demonstrations; no worker is contacted.')}</p><form className="doctor-form" onSubmit={schedule}><label>{tr('Patient ID')}<select value={patientId} onChange={event => setPatientId(event.target.value)}>{patients.map(patient => <option key={patient.id} value={patient.id}>{patient.id}</option>)}</select></label><label>{tr('Follow-up date')}<input type="date" min={today} value={date} onChange={event => setDate(event.target.value)} required /></label><div className="doctor-assignee"><span>{tr('Assigned ASHA worker')}</span><strong>ASHA-001</strong></div><button type="submit" className="doctor-primary">{tr('Schedule follow-up')}</button><p className="doctor-message" role="status">{tr(message)}</p></form></section><section className="doctor-card"><h2>{tr('Follow-up list')}</h2><div className="doctor-follow-list">{followUps.map(item => <article key={item.patientId}><div><strong>{item.patientId}</strong><small>{item.date} · {item.ashaId}</small></div><Status value={item.status} />{canPrepare(item) && <button type="button" className="doctor-link" onClick={() => setHandoffPatientId(item.patientId)}>{tr('Prepare ASHA handoff')}</button>}</article>)}</div>{selectedHandoff && canPrepare(selectedHandoff) && <div className="doctor-handoff"><h3>{tr('Prepared ASHA handoff')}</h3><p>{tr('Patient ID')}: {selectedHandoff.patientId}</p><p>{tr('Follow-up date')}: {selectedHandoff.date}</p><p>{tr('Verified doctor recommendations')}: {assessments[selectedHandoff.patientId].recommendations}</p><small>{tr('Prepared locally only. Share through an approved channel; no message was sent.')}</small></div>}</section></div></div>;
+}
+
+export default function DoctorWorkspace({ view = 'dashboard' }) {
+  if (view === 'patients') return <Patients />;
+  if (view === 'reports') return <Reports />;
+  if (view === 'assessment') return <ClinicalAssessment />;
+  if (view === 'followups') return <FollowUps />;
+  return <Dashboard />;
+}

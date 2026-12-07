@@ -1,0 +1,4 @@
+function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open('manyam-demo',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+export async function saveDraft(value){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction('drafts','readwrite');t.objectStore('drafts').put(value,'registration');t.oncomplete=()=>{d.close();resolve()};t.onerror=()=>reject(t.error)})}
+export async function loadDraft(){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('drafts').objectStore('drafts').get('registration');r.onsuccess=()=>{d.close();resolve(r.result)};r.onerror=()=>reject(r.error)})}
+export async function clearDraft(){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction('drafts','readwrite');t.objectStore('drafts').delete('registration');t.oncomplete=()=>{d.close();resolve()};t.onerror=()=>reject(t.error)})}

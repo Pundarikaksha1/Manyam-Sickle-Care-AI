@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Illustrative blood smear, not a patient specimen">
+  <rect width="640" height="400" fill="#f9f5f5"/>
+  <g fill="#eaa0a7" stroke="#be6672" stroke-width="3" opacity=".8">
+    <ellipse cx="82" cy="74" rx="29" ry="23" transform="rotate(-12 82 74)"/>
+    <ellipse cx="195" cy="63" rx="29" ry="23" transform="rotate(25 195 63)"/>
+    <ellipse cx="305" cy="91" rx="29" ry="23" transform="rotate(-22 305 91)"/>
+    <ellipse cx="446" cy="64" rx="29" ry="23" transform="rotate(10 446 64)"/>
+    <ellipse cx="559" cy="113" rx="29" ry="23" transform="rotate(-18 559 113)"/>
+    <ellipse cx="125" cy="190" rx="29" ry="23" transform="rotate(16 125 190)"/>
+    <ellipse cx="271" cy="200" rx="29" ry="23" transform="rotate(-25 271 200)"/>
+    <ellipse cx="394" cy="177" rx="29" ry="23" transform="rotate(21 394 177)"/>
+    <ellipse cx="510" cy="224" rx="29" ry="23" transform="rotate(-9 510 224)"/>
+    <ellipse cx="86" cy="302" rx="29" ry="23" transform="rotate(28 86 302)"/>
+    <ellipse cx="225" cy="306" rx="29" ry="23" transform="rotate(-14 225 306)"/>
+    <ellipse cx="353" cy="285" rx="29" ry="23" transform="rotate(16 353 285)"/>
+    <ellipse cx="552" cy="322" rx="29" ry="23" transform="rotate(-24 552 322)"/>
+  </g>
+  <g fill="#f8d8db" opacity=".55">
+    <ellipse cx="82" cy="74" rx="13" ry="10"/><ellipse cx="195" cy="63" rx="13" ry="10"/>
+    <ellipse cx="305" cy="91" rx="13" ry="10"/><ellipse cx="446" cy="64" rx="13" ry="10"/>
+    <ellipse cx="125" cy="190" rx="13" ry="10"/><ellipse cx="271" cy="200" rx="13" ry="10"/>
+    <ellipse cx="394" cy="177" rx="13" ry="10"/><ellipse cx="510" cy="224" rx="13" ry="10"/>
+    <ellipse cx="86" cy="302" rx="13" ry="10"/><ellipse cx="225" cy="306" rx="13" ry="10"/>
+  </g>
+  <rect x="0" y="345" width="640" height="55" fill="#0f766e" opacity=".92"/>
+  <text x="320" y="380" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#fff" letter-spacing="2">ILLUSTRATIVE SAMPLE · NOT A PATIENT IMAGE</text>
+</svg>

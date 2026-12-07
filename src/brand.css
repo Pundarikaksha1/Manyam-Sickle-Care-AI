@@ -1,0 +1,7 @@
+.brand.manyam-brand{gap:10px;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.manyam-brand-mark{display:block;width:44px;height:48px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 2px 8px #14b8a612)}
+.manyam-brand-wordmark{display:block;font-family:Manrope,Inter,sans-serif;font-size:1.4rem;font-weight:800;line-height:1.1;letter-spacing:-.05em}
+.manyam-brand .brand-sub{font-family:Inter,sans-serif;font-size:.55rem;font-weight:500;letter-spacing:.17em;margin-top:7px}
+.manyam-brand .brand-sub b{font-weight:700;color:#14b8a6;letter-spacing:.02em}
+.sidebar>.manyam-brand{margin-left:8px;margin-right:8px}
+@media(max-width:720px){.manyam-brand-mark{width:36px;height:40px}.manyam-brand-wordmark{font-size:1.3rem}.manyam-brand .brand-sub{font-size:.5rem}.brand.manyam-brand{gap:8px}}

@@ -1,0 +1,125 @@
+.role-login.phc-portal{position:relative;display:block;min-height:744px;height:100svh;max-height:1120px;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 18%,#f8fcff 10%,#eaf5fd 52%,#d2e8fa);color:#122536;font-family:Inter,'Noto Sans Telugu',sans-serif}
+.phc-svg-defs{position:absolute;pointer-events:none}
+.role-login.phc-portal .phc-scene{position:absolute;inset:0 auto 0 0;width:72%;height:100%;min-height:0;margin:0;padding:0;border:0;background:#072a49;display:block;clip-path:url(#phc-scene-clip);overflow:hidden;z-index:0}
+.phc-portal .phc-scene:before{content:none}
+.phc-portal .phc-scene .phc-scene-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:56% center;z-index:0}
+.phc-portal .phc-scene .phc-scene-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#052645f2 0%,#063055cf 25%,#073a6660 48%,transparent 76%),linear-gradient(180deg,rgba(4,34,62,.52) 0%,transparent 28%,transparent 72%,rgba(4,31,56,.6) 100%)}
+
+.phc-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6fbff}
+.phc-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3faff!important;flex-shrink:0}
+.phc-brand-emblem{position:relative;width:54px;height:68px;display:block}
+.phc-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #04254499)}
+.phc-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fbff;filter:drop-shadow(0 1px 1px #0c578a)}
+.phc-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
+.phc-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
+.phc-brand small{display:block;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;margin-top:3px;color:#cde4f7}
+.phc-header-rule{width:1px;height:44px;background:#d4e8f78a}
+.phc-header>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.phc-header>div>strong{font-size:17px;letter-spacing:-.3px;font-weight:500;white-space:nowrap}
+.phc-header>div>span{font-size:14px;color:#e1f0fc;line-height:1.4}
+
+.phc-portal .phc-language{position:absolute;right:3.2%;top:24px;z-index:6}
+.phc-portal .phc-language .language{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid #c5dff2;border-radius:30px;background:#ffffffeb;color:#075985;box-shadow:0 3px 10px #0c3d6614}
+.phc-portal .phc-language .language>svg{width:18px;height:18px;stroke-width:1.8}
+.phc-portal .phc-language .language select{font-size:13px;color:#16293a;background:transparent;border:0;padding:4px 18px 4px 0;max-width:100px;cursor:pointer;font-weight:500}
+.phc-language-chevron{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#0284c7;pointer-events:none}
+
+.role-login.phc-portal:has(.login-error){min-height:820px}
+.role-login.phc-portal:lang(te){min-height:780px}
+.role-login.phc-portal:lang(te):has(.login-error){min-height:870px}
+
+.phc-portal .phc-scene .phc-story-copy{position:absolute;z-index:2;left:5%;top:19.5%;width:36%;max-width:410px;color:#f3f9ff}
+.phc-story-copy h2{font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:clamp(31px,3.05vw,44px);line-height:1.12;letter-spacing:-1.1px;font-weight:700;margin:0 0 22px;color:#ffffff;text-shadow:0 2px 10px #04254470}
+.phc-story-copy h2>strong{display:block;font-size:1.05em;line-height:1.15;margin-top:2px;font-weight:800;font-style:italic;color:#66d2ff;position:relative}
+.phc-story-copy h2>strong:after{content:'';position:absolute;left:2px;bottom:-11px;width:230px;max-width:85%;height:10px;border-top:3px solid #8be8d5;border-radius:50%;transform:rotate(-1.5deg);opacity:.9}
+.role-login.phc-portal .phc-story-copy>p{font-size:16px;line-height:1.45;font-weight:400;color:#e8f4fe;margin:22px 0 26px;max-width:320px;text-shadow:0 1px 8px #04234080}
+.role-login.phc-portal .phc-story-copy ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.role-login.phc-portal .phc-story-copy li{display:flex;align-items:center;gap:14px;font-size:14.5px;font-weight:500;color:#eaf5fe;line-height:1.25;text-shadow:0 1px 6px #04234099}
+.phc-story-copy li>span{display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border-radius:11px;background:#0a4d8278;border:1.5px solid #75ccf785;color:#8ae0ff;box-shadow:0 4px 12px #03223e40}
+
+.phc-bottom-decor{position:absolute;inset:auto 0 0 0;height:140px;z-index:2;pointer-events:none}
+.phc-bottom-wave{position:absolute;inset:0;width:100%;height:100%}
+
+.phc-portal .phc-auth-area{position:absolute;z-index:5;top:11%;right:4.6%;width:33.5%;min-width:340px;max-width:460px;padding:0;display:block;min-height:0;margin:0;background:none}
+.phc-login-card{background:#fffffff5;border-radius:22px;padding:22px 32px 22px;box-shadow:0 16px 42px #093b6624;border:1px solid #ffffff;text-align:center;backdrop-filter:blur(12px);color:#132333}
+.phc-centre-emblem{display:block;width:136px;height:88px;margin:0 auto 4px}
+.phc-login-card h1{font-family:Inter,'Noto Sans Telugu',sans-serif;line-height:1.2;font-size:23px;letter-spacing:-.7px;font-weight:700;color:#111e2b;margin:0 0 8px}
+.phc-login-subtitle{display:flex;align-items:center;gap:10px;font-size:12.5px;line-height:1.4;color:#55657d;margin:0 0 20px}
+.phc-login-subtitle>span{height:1px;flex:1;background:#d6e2ed}
+
+.phc-login-form{margin:0;text-align:left}
+.phc-input{display:flex;position:relative;align-items:center;min-height:48px;border:1px solid #d4e1ed;border-radius:10px;background:#ffffff;gap:13px;margin-bottom:13px;padding:0 15px;box-shadow:inset 0 1px 2px #122e3c05;transition:border-color .2s,box-shadow .2s}
+.phc-input:focus-within{border-color:#0284c7;box-shadow:0 0 0 3px #0284c718}
+.phc-input>svg{flex-shrink:0;color:#075985;stroke-width:1.9}
+.phc-input>input{width:100%;min-width:0;height:46px;background:transparent;color:#182c3d;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:14.5px;border:0;outline:none;box-shadow:none;padding:0}
+.phc-input>input::placeholder{color:#65728a;opacity:1}
+.phc-input>button{display:flex;align-items:center;justify-content:center;flex-shrink:0;background:none;border:0;color:#6b7891;padding:5px;cursor:pointer;margin-right:-6px}
+.phc-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+.phc-form-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px;font-size:12px;line-height:1.5}
+.phc-form-options>label{display:flex;align-items:center;gap:8px;color:#172c3c;font-size:12px;font-weight:500;cursor:pointer}
+.phc-form-options input{width:15px;height:15px;accent-color:#0284c7;flex-shrink:0;margin:0;cursor:pointer}
+.phc-form-options>button{background:none;color:#075985;padding:0;font-family:inherit;font-size:12px;border:0;cursor:pointer;font-weight:500}
+
+.phc-portal .phc-submit{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;height:48px;width:100%;border:0;border-radius:999px;background:linear-gradient(180deg,#0284c7 0%,#075985 100%);box-shadow:0 6px 14px #0759852e;color:#ffffff;font-size:16px;font-weight:600;padding:0 24px;cursor:pointer}
+.phc-submit-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#ffffff30;border:1px solid #ffffff70;color:#ffffff}
+.phc-submit:hover{filter:brightness(1.07)}
+
+.phc-or{display:flex;align-items:center;gap:12px;font-size:12px;color:#62708a;margin:12px 0}
+.phc-or>span{height:1px;flex:1;background:#d9e2ec}
+
+.phc-passkey{width:100%;display:flex;gap:10px;align-items:center;justify-content:center;border:1.5px solid #0284c7;background:#f5faff;color:#075985;min-height:46px;border-radius:999px;font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.phc-passkey:hover{background:#e2f2fc}
+
+.phc-support{display:inline-flex;align-items:center;gap:8px;justify-content:center;background:none;color:#133245;border:0;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;margin-top:16px;padding:4px 0 0}
+
+.phc-portal-links{display:flex;justify-content:center;align-items:center;gap:11px;margin:14px 0 0;flex-wrap:wrap}
+.phc-portal .phc-portal-links .login-role-switcher{position:static;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:0;border:0;background:transparent;transform:none;width:auto}
+.phc-portal .login-role-switcher a{display:grid;place-items:center;width:27px;height:27px;border:1px solid #bad8ee;border-radius:50%;padding:0;background:#ffffffcc;color:#186699}
+.phc-portal .login-role-switcher a.active{color:#fff;background:#0284c7;border-color:#0284c7}
+.phc-portal .login-role-switcher a:hover{background:#daf0fc;color:#075985}
+.phc-portal-links>span{height:17px;width:1px;background:#8abce0;opacity:.7}
+.phc-portal-links>button{font-family:inherit;color:#075985;background:#ffffffbf;border:1px solid #bad8ee;border-radius:999px;font-size:11px;line-height:1.4;padding:4px 12px;cursor:pointer;font-weight:500}
+.phc-portal-links>button:hover{background:#e3f3fd}
+
+.phc-portal :is(button,a,select):focus-visible{outline:2px solid #0284c7;outline-offset:4px}
+.phc-portal .login-error{font-size:12px;margin:0 0 12px;line-height:1.6;padding:9px 12px;color:#9a3543;background:#fff0f0;border-radius:8px}
+
+@media(max-width:1180px) and (min-width:701px){
+  .phc-portal .phc-auth-area{width:38%;right:3%;top:11%;min-width:310px}
+  .phc-header{left:3%;gap:16px;top:20px}
+  .phc-portal .phc-scene .phc-story-copy{left:3.5%;top:20%;width:44%}
+  .phc-story-copy h2{font-size:clamp(26px,3vw,36px)}
+  .role-login.phc-portal .phc-story-copy>p{font-size:14.5px}
+  .role-login.phc-portal .phc-story-copy li{font-size:13px}
+}
+
+@media(max-width:700px){
+  .role-login.phc-portal{display:flex;flex-direction:column;height:auto;min-height:100svh;max-height:none;overflow-x:hidden;background:#eef6fc}
+  .role-login.phc-portal .phc-scene{position:relative;inset:auto;width:100%;height:460px;min-height:460px;clip-path:none;flex-shrink:0}
+  .phc-portal .phc-scene .phc-scene-photo{object-position:62% center}
+  .phc-portal .phc-scene .phc-scene-shade{background:linear-gradient(90deg,#052847f2 0%,#063055c8 50%,#073a6626 90%),linear-gradient(0deg,#05284788,transparent 75%)}
+  .phc-header{top:14px;left:4.5%;right:4.5%;gap:10px}
+  .phc-brand-emblem{width:38px;height:48px}
+  .phc-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
+  .phc-brand>span:last-child{font-size:21px}
+  .phc-brand strong{font-size:16px}
+  .phc-brand small{font-size:8px}
+  .phc-header-rule,.phc-header>div{display:none}
+  .phc-portal .phc-language{right:4.5%;top:16px}
+  .phc-portal .phc-language .language{padding:4px 9px}
+  .phc-portal .phc-language .language select{font-size:11px;max-width:80px}
+  .phc-portal .phc-scene .phc-story-copy{top:108px;left:4.5%;width:75%;max-width:none}
+  .phc-story-copy h2{font-size:25px;margin-bottom:12px}
+  .role-login.phc-portal .phc-story-copy>p{font-size:13px;margin:16px 0}
+  .role-login.phc-portal .phc-story-copy ul{gap:9px}
+  .role-login.phc-portal .phc-story-copy li{font-size:11.5px;gap:10px}
+  .phc-story-copy li>span{width:32px;height:32px}
+  .phc-bottom-decor{display:none}
+  .phc-portal .phc-auth-area{position:relative;inset:auto;z-index:5;width:100%;min-width:0;max-width:none;padding:24px 5% 40px}
+  .phc-login-card{max-width:460px;margin:auto;padding:22px 22px 20px}
+  .phc-centre-emblem{width:118px;height:76px}
+  .phc-login-card h1{font-size:21px}
+}
+
+@media(prefers-reduced-motion:reduce){.phc-portal *{transition:none!important}}

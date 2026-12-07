@@ -1,0 +1,152 @@
+.role-login.doctor-portal{position:relative;display:block;min-height:744px;height:100svh;max-height:1120px;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 22%,#f8fcff 10%,#e7f6f3 54%,#ccece5);color:#12252b;font-family:Inter,'Noto Sans Telugu',sans-serif}
+.role-login.doctor-portal .doctor-scene{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:#003833;display:block;overflow:hidden;z-index:0}
+.doctor-portal .doctor-scene:before{content:none}
+.doctor-portal .doctor-scene .doctor-scene-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:44% center;z-index:0}
+.doctor-portal .doctor-scene .doctor-scene-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#00342ff5 0%,#003934e0 20%,#00383278 39%,#00383100 56%,rgba(235,249,246,.32) 72%,rgba(235,249,246,.88) 88%,#eaf9f6 100%),linear-gradient(180deg,rgba(0,48,43,.45) 0%,transparent 28%,transparent 78%,rgba(0,55,49,.45) 100%)}
+
+.doctor-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6ffff}
+.doctor-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3ffff!important;flex-shrink:0}
+.doctor-brand-emblem{position:relative;width:54px;height:68px;display:block}
+.doctor-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #05382a99)}
+.doctor-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fffc;filter:drop-shadow(0 1px 1px #107d6d)}
+.doctor-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
+.doctor-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
+.doctor-brand small{display:block;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;margin-top:3px;color:#c9ebe6}
+.doctor-header-rule{width:1px;height:44px;background:#d4eeeb8a}
+.doctor-header>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.doctor-header>div>strong{font-size:17px;letter-spacing:-.3px;font-weight:500;white-space:nowrap}
+.doctor-header>div>span{font-size:14px;color:#e1f4f2;line-height:1.4}
+
+.doctor-portal .doctor-language{position:absolute;right:3.2%;top:24px;z-index:6}
+.doctor-portal .doctor-language .language{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid #c7e0e6;border-radius:30px;background:#ffffffeb;color:#148b81;box-shadow:0 3px 10px #15524b14}
+.doctor-portal .doctor-language .language>svg{width:18px;height:18px;stroke-width:1.8}
+.doctor-portal .doctor-language .language select{font-size:13px;color:#162f36;background:transparent;border:0;padding:4px 18px 4px 0;max-width:100px;cursor:pointer;font-weight:500}
+.doctor-language-chevron{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#178e83;pointer-events:none}
+
+.role-login.doctor-portal:has(.login-error){min-height:830px}
+.role-login.doctor-portal:lang(te){min-height:780px}
+.role-login.doctor-portal:lang(te):has(.login-error){min-height:880px}
+
+.doctor-portal .doctor-scene .doctor-story-copy{position:absolute;z-index:2;left:3.6%;top:19.5%;width:38%;max-width:455px;color:#f3fffd}
+.doctor-story-copy h2{font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:clamp(32px,3.1vw,46px);line-height:1.15;letter-spacing:-1.2px;font-weight:700;margin:0 0 24px;color:#ffffff;text-shadow:0 2px 10px #003c3470}
+.doctor-story-copy h2>strong{display:block;font-size:1.06em;line-height:1.15;margin-top:3px;font-weight:800;font-style:italic;color:#39d8c4;position:relative}
+.doctor-story-copy h2>strong:after{content:'';position:absolute;left:2px;bottom:-12px;width:270px;max-width:85%;height:10px;border-top:3px solid #d4e852;border-radius:50%;transform:rotate(-1.5deg);opacity:.9}
+.role-login.doctor-portal .doctor-story-copy>p{font-size:19px;line-height:1.4;font-weight:500;color:#f0fdfb;margin:28px 0 28px;max-width:340px;text-shadow:0 1px 8px #00332e80}
+.role-login.doctor-portal .doctor-story-copy ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.role-login.doctor-portal .doctor-story-copy li{display:flex;align-items:center;gap:14px;font-size:14px;font-weight:500;color:#eaf8f5;white-space:nowrap;margin:0;line-height:1.35;text-shadow:0 1px 6px #002e2899}
+.doctor-story-copy li>span{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border-radius:50%;background:linear-gradient(145deg,#1fb9a6,#0a7e71);border:1.5px solid #8ae7d980;color:#ffffff;box-shadow:0 4px 12px #002f2a40}
+.doctor-story-copy li>span svg{color:#ffffff;stroke-width:1.9}
+
+.role-login.doctor-portal .doctor-scene .doctor-quote{position:absolute;left:3.6%;bottom:17.5%;z-index:2;font-family:'Segoe Print','Comic Sans MS',cursive;font-size:22px;font-weight:400;line-height:1.15;letter-spacing:-1px;color:#f8fffd;transform:rotate(-5deg);margin:0;max-width:290px;text-shadow:0 2px 8px #002e28a0}
+.doctor-quote>span{display:inline-block;margin:2px 0 0 14px;position:relative}
+.doctor-quote>span:after{content:'';position:absolute;width:138px;bottom:-12px;left:8px;border-top:3px solid #f7cf26;border-radius:50%;height:10px;transform:rotate(-3deg)}
+
+.doctor-botanical{position:absolute;right:-10px;top:66px;width:90px;height:185px;opacity:.42;z-index:2;pointer-events:none}
+.doctor-edge-cross{position:absolute;right:14px;top:33%;color:#68d3c3;opacity:.55;z-index:2;pointer-events:none}
+
+.doctor-bottom-bar{position:absolute;inset:auto 0 0 0;height:145px;z-index:3;pointer-events:none}
+.doctor-bottom-wave{position:absolute;inset:0;width:100%;height:100%}
+.doctor-ecg{position:absolute;left:0;bottom:22px;width:230px;height:52px;opacity:.85}
+.doctor-footer-items{position:absolute;left:18%;bottom:24px;display:flex;align-items:center;gap:22px;color:#e7faf7;font-size:12px;font-weight:500}
+.doctor-footer-items>span{display:flex;align-items:center;gap:10px;padding-left:20px;border-left:1px solid #8ce0d255;line-height:1.25}
+.doctor-footer-items>span>i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#119c8b;color:#ffffff;font-style:normal;flex-shrink:0}
+.doctor-children-art{position:absolute;right:18px;bottom:0;width:165px;height:72px}
+
+.doctor-portal .doctor-auth-area{position:absolute;z-index:5;top:11.5%;right:4.6%;width:33.5%;min-width:340px;max-width:460px;padding:0;display:block;min-height:0;margin:0;background:none}
+.doctor-login-card{background:#fffffff2;border-radius:22px;padding:20px 30px 20px;box-shadow:0 16px 42px #0d4b4722;border:1px solid #ffffff;text-align:center;backdrop-filter:blur(12px);color:#13232c}
+.doctor-community-emblem{display:block;width:136px;height:90px;margin:0 auto 6px}
+.doctor-login-card h1{font-family:Inter,'Noto Sans Telugu',sans-serif;line-height:1.2;font-size:27px;letter-spacing:-.9px;font-weight:700;color:#111e29;margin:0 0 4px}
+.doctor-login-subtitle{font-size:13px;line-height:1.5;color:#596780;margin:0 0 14px}
+
+.doctor-role-banner{display:flex;align-items:center;justify-content:center;gap:14px;padding:9px 18px;margin:0 0 16px;border-radius:12px;border:1.5px solid #259985;background:linear-gradient(180deg,#f1fbf8,#e6f6f1);text-align:left}
+.doctor-badge-svg{width:42px;height:42px;flex-shrink:0}
+.doctor-role-banner>div{display:flex;flex-direction:column;gap:1px}
+.doctor-role-banner strong{font-size:17px;font-weight:700;color:#11252c;line-height:1.2}
+.doctor-role-banner span{font-size:12px;color:#3b5860;line-height:1.3}
+
+.doctor-login-form{margin:0;text-align:left}
+.doctor-input{display:flex;position:relative;align-items:center;min-height:46px;border:1px solid #d5e1e9;border-radius:10px;background:#ffffff;gap:13px;margin-bottom:11px;padding:0 15px;box-shadow:inset 0 1px 2px #122e3c05;transition:border-color .2s,box-shadow .2s}
+.doctor-input:focus-within{border-color:#079e8b;box-shadow:0 0 0 3px #20bd9f18}
+.doctor-input>svg{flex-shrink:0;color:#0b8577;stroke-width:1.9}
+.doctor-input>input{width:100%;min-width:0;height:44px;background:transparent;color:#182c39;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:14px;border:0;outline:none;box-shadow:none;padding:0}
+.doctor-input>input::placeholder{color:#65728a;opacity:1}
+.doctor-input>button{display:flex;align-items:center;justify-content:center;flex-shrink:0;background:none;border:0;color:#6b7891;padding:5px;cursor:pointer;margin-right:-6px}
+.doctor-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+.doctor-form-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 14px;font-size:12px;line-height:1.5}
+.doctor-form-options>label{display:flex;align-items:center;gap:8px;color:#172c38;font-size:12px;font-weight:500;cursor:pointer}
+.doctor-form-options input{width:15px;height:15px;accent-color:#008d77;flex-shrink:0;margin:0;cursor:pointer}
+.doctor-form-options>button{background:none;color:#008575;padding:0;font-family:inherit;font-size:12px;border:0;cursor:pointer;font-weight:500}
+
+.doctor-portal .doctor-submit{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;height:48px;width:100%;border:0;border-radius:999px;background:linear-gradient(180deg,#059173 0%,#005749 100%);box-shadow:0 6px 14px #0075632e;color:#ffffff;font-size:17px;font-weight:600;padding:0 24px;cursor:pointer}
+.doctor-submit-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#ffffff30;border:1px solid #ffffff70;color:#ffffff}
+.doctor-submit:hover{filter:brightness(1.07)}
+
+.doctor-or{display:flex;align-items:center;gap:12px;font-size:12px;color:#62708a;margin:11px 0}
+.doctor-or>span{height:1px;flex:1;background:#d9e2e9}
+
+.doctor-biometric{width:100%;display:flex;gap:10px;align-items:center;justify-content:center;border:1.5px solid #1b8c79;background:#f8fdfa;color:#0c6f60;min-height:44px;border-radius:999px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.doctor-biometric:hover{background:#e6f7f1}
+
+.doctor-support{display:inline-flex;align-items:center;gap:8px;justify-content:center;background:none;color:#133239;border:0;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;margin-top:14px;padding:4px 0 0}
+
+.doctor-portal-links{display:flex;justify-content:center;align-items:center;gap:11px;margin:12px 0 0;flex-wrap:wrap}
+.doctor-portal .doctor-portal-links .login-role-switcher{position:static;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:0;border:0;background:transparent;transform:none;width:auto}
+.doctor-portal .login-role-switcher a{display:grid;place-items:center;width:27px;height:27px;border:1px solid #beddd7;border-radius:50%;padding:0;background:#ffffffcc;color:#418779}
+.doctor-portal .login-role-switcher a.active{color:#fff;background:#008e78;border-color:#008e78}
+.doctor-portal .login-role-switcher a:hover{background:#d2f1e7;color:#006a5c}
+.doctor-portal-links>span{height:17px;width:1px;background:#87c4b6;opacity:.7}
+.doctor-portal-links>button{font-family:inherit;color:#0d6e60;background:#ffffffbf;border:1px solid #beddd7;border-radius:999px;font-size:11px;line-height:1.4;padding:4px 12px;cursor:pointer;font-weight:500}
+.doctor-portal-links>button:hover{background:#e2f6ef}
+
+.doctor-portal :is(button,a,select):focus-visible{outline:2px solid #0ba88e;outline-offset:4px}
+.doctor-portal .login-error{font-size:12px;margin:0 0 12px;line-height:1.6;padding:9px 12px;color:#9a3543;background:#fff0f0;border-radius:8px}
+.doctor-help-content{font-size:15px;line-height:1.8}
+.doctor-help-content>svg{color:#069a81;margin-bottom:10px}
+.doctor-help-content dl{padding:8px 18px;background:var(--bg);border-radius:10px;margin:18px 0}
+.doctor-help-content dl>div{padding:10px 0;border-bottom:1px solid var(--border)}
+.doctor-help-content dl>div:last-child{border:0}
+.doctor-help-content dt{font-size:13px;color:var(--muted)}
+.doctor-help-content dd{margin:3px 0 0;overflow-wrap:anywhere}
+.doctor-help-note{font-size:12px!important;line-height:1.7;color:var(--muted);margin:18px 0 0}
+
+@media(max-width:1180px) and (min-width:701px){
+  .doctor-portal .doctor-auth-area{width:38%;right:3%;top:12%;min-width:310px}
+  .doctor-header{left:3%;gap:16px;top:20px}
+  .doctor-portal .doctor-scene .doctor-story-copy{left:3%;top:20%;width:42%}
+  .doctor-story-copy h2{font-size:clamp(26px,3vw,36px)}
+  .role-login.doctor-portal .doctor-story-copy>p{font-size:16px}
+  .role-login.doctor-portal .doctor-story-copy li{font-size:12px}
+  .doctor-footer-items{left:12%;gap:14px;font-size:11px}
+  .doctor-footer-items>span{padding-left:12px}
+}
+
+@media(max-width:700px){
+  .role-login.doctor-portal{display:flex;flex-direction:column;height:auto;min-height:100svh;max-height:none;overflow-x:hidden;background:#eef9f6}
+  .role-login.doctor-portal .doctor-scene{position:relative;inset:auto;width:100%;height:460px;min-height:460px;flex-shrink:0}
+  .doctor-portal .doctor-scene .doctor-scene-photo{object-position:56% center}
+  .doctor-portal .doctor-scene .doctor-scene-shade{background:linear-gradient(90deg,#003630f2 0%,#003b35c8 45%,#00383126 88%),linear-gradient(0deg,#003c3688,transparent 75%)}
+  .doctor-header{top:14px;left:4.5%;right:4.5%;gap:10px}
+  .doctor-brand-emblem{width:38px;height:48px}
+  .doctor-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
+  .doctor-brand>span:last-child{font-size:21px}
+  .doctor-brand strong{font-size:16px}
+  .doctor-brand small{font-size:8px}
+  .doctor-header-rule,.doctor-header>div{display:none}
+  .doctor-portal .doctor-language{right:4.5%;top:16px}
+  .doctor-portal .doctor-language .language{padding:4px 9px}
+  .doctor-portal .doctor-language .language select{font-size:11px;max-width:80px}
+  .doctor-portal .doctor-scene .doctor-story-copy{top:108px;left:4.5%;width:72%;max-width:none}
+  .doctor-story-copy h2{font-size:26px;margin-bottom:12px}
+  .role-login.doctor-portal .doctor-story-copy>p{font-size:13px;margin:16px 0}
+  .role-login.doctor-portal .doctor-story-copy ul{gap:8px}
+  .role-login.doctor-portal .doctor-story-copy li{font-size:11px;gap:10px}
+  .doctor-story-copy li>span{width:28px;height:28px}
+  .role-login.doctor-portal .doctor-scene .doctor-quote,.doctor-bottom-bar,.doctor-botanical,.doctor-edge-cross{display:none}
+  .doctor-portal .doctor-auth-area{position:relative;inset:auto;z-index:5;width:100%;min-width:0;max-width:none;padding:24px 5% 40px}
+  .doctor-login-card{max-width:460px;margin:auto;padding:22px 22px 20px}
+  .doctor-community-emblem{width:120px;height:80px}
+  .doctor-login-card h1{font-size:24px}
+}
+
+@media(prefers-reduced-motion:reduce){.doctor-portal *{transition:none!important}}

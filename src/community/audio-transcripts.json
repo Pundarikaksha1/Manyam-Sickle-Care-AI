@@ -1,0 +1,54 @@
+{
+  "intro": {
+    "en": "Welcome to Manyam Care. Choose a picture. Listen to the service, then confirm. This is a sample.",
+    "te": "మన్యం ఆరోగ్య సేవలకు స్వాగతం. ఒక బొమ్మను ఎంచుకోండి. సూచనలు విని నిర్ధారించండి. ఇది నమూనా ప్రదర్శన మాత్రమే."
+  },
+  "screening": {
+    "en": "Blood screening. Choose this picture to request a sample screening appointment. A clinician must guide real care.",
+    "te": "రక్త పరీక్ష. నమూనా స్క్రీనింగ్ అపాయింట్‌మెంట్ కోసం ఈ బొమ్మను ఎంచుకోండి. నిజమైన వైద్య సేవలకు వైద్యుల సలహా అవసరం."
+  },
+  "appointments": {
+    "en": "Appointments. Choose a service, village and date. Save a sample request. This is not a real booking.",
+    "te": "అపాయింట్‌మెంట్లు. సేవ, గ్రామం, తేదీ ఎంచుకోండి. నమూనా అభ్యర్థనను భద్రపరచండి. ఇది నిజమైన బుకింగ్ కాదు."
+  },
+  "reports": {
+    "en": "Health reports. Sign in with your sample patient account to see your sample report.",
+    "te": "ఆరోగ్య నివేదికలు. మీ నమూనా నివేదిక చూడటానికి నమూనా రోగి ఖాతాతో ప్రవేశించండి."
+  },
+  "doctor": {
+    "en": "Doctor assistance. Request help from a healthcare worker in the sample. No real message is sent.",
+    "te": "వైద్య సహాయం. ఈ నమూనాలో ఆరోగ్య కార్యకర్త సహాయం కోరండి. నిజమైన సందేశం పంపబడదు."
+  },
+  "emergency": {
+    "en": "Emergency help. For chest pain, difficulty breathing, fever or sudden weakness, seek urgent medical care. This app cannot dispatch an ambulance.",
+    "te": "అత్యవసర సహాయం. ఛాతీ నొప్పి, శ్వాస ఇబ్బంది, జ్వరం లేదా అకస్మాత్తు బలహీనత ఉంటే వెంటనే వైద్య సహాయం పొందండి. ఈ యాప్ అంబులెన్స్ పంపదు."
+  },
+  "medicine": {
+    "en": "Medicine reminders. Record a reminder only for an existing clinician prescription. This app does not suggest medicines or doses.",
+    "te": "మందుల జ్ఞాపకాలు. వైద్యులు ఇప్పటికే సూచించిన మందులకే జ్ఞాపకం నమోదు చేయండి. ఈ యాప్ మందులు లేదా మోతాదులు సూచించదు."
+  },
+  "navigation": {
+    "en": "Village health map. Select a village to explore synthetic screening statistics, facilities and medical camps.",
+    "te": "గ్రామ ఆరోగ్య పటం. కల్పిత స్క్రీనింగ్ గణాంకాలు, వైద్య కేంద్రాలు, శిబిరాలు చూడటానికి గ్రామాన్ని ఎంచుకోండి."
+  },
+  "education": {
+    "en": "Health education. Learn about sickle cell disease and inheritance. Listen or read at your own pace.",
+    "te": "ఆరోగ్య అవగాహన. సికిల్ సెల్ వ్యాధి, వారసత్వం గురించి తెలుసుకోండి. మీకు అనువైన వేగంతో వినండి లేదా చదవండి."
+  },
+  "confirm": {
+    "en": "Please confirm your choice. Choose the check mark to continue, or the cross to go back.",
+    "te": "మీ ఎంపికను నిర్ధారించండి. కొనసాగించడానికి సరైన గుర్తును, వెనక్కు వెళ్లడానికి తప్పు గుర్తును ఎంచుకోండి."
+  },
+  "pain": {
+    "en": "Pain map. Choose the front or back of the body. Select painful areas and rate your own pain from zero to ten. Save only synthetic information.",
+    "te": "నొప్పి పటం. శరీరం ముందు లేదా వెనుక భాగం ఎంచుకోండి. నొప్పి ప్రాంతాలను గుర్తించి సున్నా నుంచి పది వరకు తీవ్రత చెప్పండి. కల్పిత వివరాలనే భద్రపరచండి."
+  },
+  "card": {
+    "en": "Health card. Preview both sides of a sample card. The QR code contains only a synthetic reference. Share sensitive information only with consent.",
+    "te": "ఆరోగ్య కార్డు. నమూనా కార్డుకు రెండు వైపులా చూడండి. క్యూ ఆర్ కోడ్‌లో కల్పిత గుర్తింపు మాత్రమే ఉంటుంది. సమ్మతితోనే సున్నితమైన సమాచారం పంచుకోండి."
+  },
+  "complete": {
+    "en": "Your sample action is saved on this device. No real healthcare service has been contacted.",
+    "te": "మీ నమూనా చర్య ఈ పరికరంలో భద్రపరచబడింది. నిజమైన వైద్య సేవను సంప్రదించలేదు."
+  }
+}

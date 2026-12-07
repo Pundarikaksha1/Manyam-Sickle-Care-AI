@@ -1,0 +1,46 @@
+/* Telugu needs wider line boxes and natural spacing for vowel marks and conjuncts. */
+html[lang="te"] body,html[lang="te"] input,html[lang="te"] select,html[lang="te"] textarea,html[lang="te"] button{font-family:'Noto Sans Telugu',Inter,sans-serif}
+html[lang="te"] h1,html[lang="te"] h2,html[lang="te"] h3,html[lang="te"] h4,html[lang="te"] .eyebrow,html[lang="te"] .stat-card h2,html[lang="te"] .impact-grid strong{font-family:'Noto Sans Telugu',Inter,sans-serif;letter-spacing:normal;line-height:1.65}
+html[lang="te"] .brand,html[lang="te"] .brand-sub{font-family:Manrope,Inter,sans-serif}
+html[lang="te"] .hero h1{font-size:clamp(2.7rem,4.5vw,4.6rem);line-height:1.65}
+html[lang="te"] .hero-description{line-height:2.1}
+html[lang="te"] .eyebrow{font-size:.75rem}
+html[lang="te"] .sidebar nav>a{font-size:.8rem;line-height:1.85;padding:10px 11px;align-items:flex-start}
+html[lang="te"] .sidebar nav>a svg{flex-shrink:0;margin-top:3px}
+html[lang="te"] .sidebar nav>a span{white-space:normal;overflow-wrap:anywhere}
+html[lang="te"] .workspace-label{font-size:.65rem;line-height:1.9;letter-spacing:normal}
+html[lang="te"] .page-heading h1{font-size:1.65rem}
+html[lang="te"] .page-heading p,html[lang="te"] .card p{font-size:.85rem;line-height:2}
+html[lang="te"] .btn{line-height:1.9;white-space:normal}
+html[lang="te"] .stats-grid .stat-card p{font-size:.8rem;line-height:1.9}
+html[lang="te"] .stat-card small{font-size:.7rem;line-height:1.85}
+html[lang="te"] .chart-tools,html[lang="te"] .legend>span{font-size:.7rem;line-height:1.85}
+html[lang="te"] .pill{font-size:.7rem;white-space:normal;line-height:1.8}
+html[lang="te"] .dashboard-feature{min-height:310px}
+html[lang="te"] .feature-art{opacity:.45}
+html[lang="te"] .dashboard-feature h2{font-size:1.65rem}
+html[lang="te"] .dashboard-feature>div:first-child{max-width:65%}
+html[lang="te"] .dashboard-feature .btn{font-size:.8rem}
+html[lang="te"] .symptom{line-height:2;font-size:.9rem}
+html[lang="te"] .form-actions,html[lang="te"] .chart-tools{flex-wrap:wrap}
+html[lang="te"] .steps{flex-wrap:wrap;gap:12px}
+html[lang="te"] .steps>span{font-size:.8rem;line-height:1.9}
+html[lang="te"] .field{font-size:.9rem;line-height:1.9}
+html[lang="te"] .field input,html[lang="te"] .field select{min-height:48px;height:auto;line-height:1.9}
+html[lang="te"] table{font-size:.8rem}
+html[lang="te"] .pill,html[lang="te"] td{max-width:220px}
+html[lang="te"] .card-heading h3{font-size:1rem}
+html[lang="te"] .camp-preview h3{font-size:.85rem}
+html[lang="te"] .micro-stats span{font-size:.8rem;line-height:1.8}
+html[lang="te"] .role-stats .card span{line-height:1.9}
+html[lang="te"] .login-story h1{font-size:clamp(1.9rem,2.9vw,2.8rem)}
+html[lang="te"] .role-choice h2{font-size:1.3rem}
+html[lang="te"] .login-form-content .field input{height:auto;min-height:50px}
+html[lang="te"] .password-field button{top:10px}
+html[lang="te"] .role-welcome h2{font-size:1.65rem}
+.login-header-controls,.login-language-row{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.login-language-row .language{color:var(--text)}
+.login-header-controls>a{font-size:.85rem;color:#b2c4d0}
+.language select{min-height:36px;min-width:88px;line-height:1.9}
+@media(max-width:1000px){html[lang="te"] .top-actions{gap:4px}html[lang="te"] .topbar .breadcrumb{display:none}html[lang="te"] .top-actions .global-search input{width:130px}html[lang="te"] .hero h1{font-size:3rem}}
+@media(max-width:720px){.landing-nav .language,.topbar .language{display:inline-flex}.landing-nav .nav-actions{gap:7px}.landing-nav .language svg,.topbar .language svg{display:none}.landing-nav .language select{font-size:.7rem;min-width:72px;padding-right:18px}.landing-nav .btn{max-width:140px}.topbar .language select{font-size:.7rem;width:80px;max-width:80px;padding-right:18px}.topbar .global-search{display:none}.top-actions{justify-content:flex-end;gap:9px}.login-hub>header{flex-wrap:wrap;gap:20px}.login-header-controls{gap:15px}html[lang="te"] .landing-nav{padding:18px 4%;flex-wrap:wrap}html[lang="te"] .landing-nav .nav-actions{margin-left:auto}html[lang="te"] .hero h1{font-size:2.6rem}html[lang="te"] .hero-actions{flex-wrap:wrap}html[lang="te"] .hero-trust{font-size:.7rem;line-height:2}html[lang="te"] .page-heading h1{font-size:1.45rem}html[lang="te"] .page-heading p{font-size:.85rem}html[lang="te"] .dashboard-feature>div:first-child{max-width:90%}html[lang="te"] .dashboard-feature{padding:24px 20px;min-height:330px}html[lang="te"] .stat-card h2{font-size:1.6rem}html[lang="te"] .role-stats strong{min-width:80px}html[lang="te"] .role-stats .card{grid-template-columns:100px 1fr}html[lang="te"] .login-intro h1{font-size:1.9rem}html[lang="te"] .role-login .login-story h1{font-size:1.9rem}html[lang="te"] .login-form-content>h2{font-size:1.5rem}html[lang="te"] .sample-account>div{flex-wrap:wrap}html[lang="te"] .symptom{font-size:.82rem;padding:17px 11px}html[lang="te"] .symptom-grid{gap:10px}html[lang="te"] .language{flex-shrink:0}html[lang="te"] .topbar .icon-btn{flex-shrink:0}}

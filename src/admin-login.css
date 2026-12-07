@@ -1,0 +1,138 @@
+.role-login.admin-portal{position:relative;display:block;min-height:744px;height:100svh;max-height:1120px;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 18%,#f8fcff 10%,#eaf7f7 52%,#d1eee9);color:#12252b;font-family:Inter,'Noto Sans Telugu',sans-serif}
+.admin-svg-defs{position:absolute;pointer-events:none}
+.role-login.admin-portal .admin-scene{position:absolute;inset:0 auto 0 0;width:74%;height:100%;min-height:0;margin:0;padding:0;border:0;background:#013834;display:block;clip-path:url(#admin-scene-clip);overflow:hidden;z-index:0}
+.admin-portal .admin-scene:before{content:none}
+.admin-portal .admin-scene .admin-scene-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:52% center;z-index:0}
+.admin-portal .admin-scene .admin-scene-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#00342fe8 0%,#003b35b8 24%,#00383240 52%,transparent 85%),linear-gradient(180deg,rgba(0,45,40,.5) 0%,transparent 28%,transparent 68%,rgba(0,42,38,.78) 100%)}
+
+.admin-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6ffff}
+.admin-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3ffff!important;flex-shrink:0}
+.admin-brand-emblem{position:relative;width:54px;height:68px;display:block}
+.admin-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #05382a99)}
+.admin-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fffc;filter:drop-shadow(0 1px 1px #107d6d)}
+.admin-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
+.admin-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
+.admin-brand small{display:block;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;margin-top:3px;color:#c9ebe6}
+.admin-header-rule{width:1px;height:44px;background:#d4eeeb8a}
+.admin-header>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.admin-header>div>strong{font-size:17px;letter-spacing:-.3px;font-weight:500;white-space:nowrap}
+.admin-header>div>span{font-size:14px;color:#e1f4f2;line-height:1.4}
+
+.admin-portal .admin-language{position:absolute;right:3.2%;top:24px;z-index:6}
+.admin-portal .admin-language .language{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid #c7e0e6;border-radius:30px;background:#ffffffeb;color:#148b81;box-shadow:0 3px 10px #15524b14}
+.admin-portal .admin-language .language>svg{width:18px;height:18px;stroke-width:1.8}
+.admin-portal .admin-language .language select{font-size:13px;color:#162f36;background:transparent;border:0;padding:4px 18px 4px 0;max-width:100px;cursor:pointer;font-weight:500}
+.admin-language-chevron{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#178e83;pointer-events:none}
+
+.role-login.admin-portal:has(.login-error){min-height:820px}
+.role-login.admin-portal:lang(te){min-height:780px}
+.role-login.admin-portal:lang(te):has(.login-error){min-height:870px}
+
+.admin-portal .admin-scene .admin-story-copy{position:absolute;z-index:2;left:4.8%;top:22.5%;width:52%;max-width:540px;color:#f3fffd}
+.admin-story-copy h2{font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:clamp(32px,3.2vw,46px);line-height:1.15;letter-spacing:-1.2px;font-weight:700;margin:0 0 22px;color:#ffffff;text-shadow:0 2px 10px #003c3470;position:relative;display:inline-block}
+.admin-story-copy h2>strong{font-weight:700;color:#41dcc8}
+.admin-story-copy h2:after{content:'';position:absolute;left:2px;bottom:-12px;width:230px;max-width:65%;height:10px;border-top:3px solid #d4e852;border-radius:50%;transform:rotate(-1.5deg);opacity:.9}
+.role-login.admin-portal .admin-story-copy>p{font-size:17px;line-height:1.5;font-weight:400;color:#e6f7f4;margin:14px 0 0;max-width:380px;text-shadow:0 1px 8px #00332e80}
+
+.admin-feature-strip{position:absolute;left:4.2%;bottom:5.2%;z-index:2;display:flex;align-items:center;gap:12px;max-width:74%;color:#e9faf7}
+.admin-feature-item{display:flex;align-items:center;gap:8px;padding-right:12px;border-right:1px solid #91e5d84d}
+.admin-feature-item:last-child{border-right:0;padding-right:0}
+.admin-feature-item>span{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:10px;background:#0a6d6270;border:1px solid #67dfd066;color:#7df2e2}
+.admin-feature-item>b{font-size:11.5px;font-weight:500;line-height:1.28;max-width:96px;color:#e5f7f4}
+
+.admin-ribbon{position:absolute;z-index:1;bottom:0;right:0;width:62%;height:150px;pointer-events:none}
+
+.admin-portal .admin-auth-area{position:absolute;z-index:5;top:12.5%;right:4.6%;width:33.5%;min-width:340px;max-width:460px;padding:0;display:block;min-height:0;margin:0;background:none}
+.admin-login-card{background:#fffffff5;border-radius:22px;padding:24px 32px 22px;box-shadow:0 16px 42px #0d4b4724;border:1px solid #ffffff;text-align:center;backdrop-filter:blur(12px);color:#13232c}
+.admin-shield-emblem{display:block;width:136px;height:90px;margin:0 auto 6px}
+.admin-login-card h1{font-family:Inter,'Noto Sans Telugu',sans-serif;line-height:1.2;font-size:27px;letter-spacing:-.8px;font-weight:700;color:#111e29;margin:0 0 8px}
+.admin-login-subtitle{display:flex;align-items:center;gap:10px;font-size:12.5px;line-height:1.4;color:#55657d;margin:0 0 22px}
+.admin-login-subtitle>span{height:1px;flex:1;background:#d6e2e9}
+
+.admin-login-form{margin:0;text-align:left}
+.admin-input{display:flex;position:relative;align-items:center;min-height:48px;border:1px solid #d5e1e9;border-radius:10px;background:#ffffff;gap:13px;margin-bottom:13px;padding:0 15px;box-shadow:inset 0 1px 2px #122e3c05;transition:border-color .2s,box-shadow .2s}
+.admin-input:focus-within{border-color:#079e8b;box-shadow:0 0 0 3px #20bd9f18}
+.admin-input>svg{flex-shrink:0;color:#0b8577;stroke-width:1.9}
+.admin-input>input{width:100%;min-width:0;height:46px;background:transparent;color:#182c39;font-family:Inter,'Noto Sans Telugu',sans-serif;font-size:14.5px;border:0;outline:none;box-shadow:none;padding:0}
+.admin-input>input::placeholder{color:#65728a;opacity:1}
+.admin-input>button{display:flex;align-items:center;justify-content:center;flex-shrink:0;background:none;border:0;color:#6b7891;padding:5px;cursor:pointer;margin-right:-6px}
+.admin-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+.admin-form-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px;font-size:12px;line-height:1.5}
+.admin-form-options>label{display:flex;align-items:center;gap:8px;color:#172c38;font-size:12px;font-weight:500;cursor:pointer}
+.admin-form-options input{width:15px;height:15px;accent-color:#008d77;flex-shrink:0;margin:0;cursor:pointer}
+.admin-form-options>button{background:none;color:#008575;padding:0;font-family:inherit;font-size:12px;border:0;cursor:pointer;font-weight:500}
+
+.admin-portal .admin-submit{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;height:48px;width:100%;border:0;border-radius:999px;background:linear-gradient(180deg,#059173 0%,#005749 100%);box-shadow:0 6px 14px #0075632e;color:#ffffff;font-size:16.5px;font-weight:600;padding:0 24px;cursor:pointer}
+.admin-submit-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#ffffff30;border:1px solid #ffffff70;color:#ffffff}
+.admin-submit:hover{filter:brightness(1.07)}
+
+.admin-or{display:flex;align-items:center;gap:12px;font-size:12px;color:#62708a;margin:12px 0}
+.admin-or>span{height:1px;flex:1;background:#d9e2e9}
+
+.admin-passkey{width:100%;display:flex;gap:10px;align-items:center;justify-content:center;border:1.5px solid #1b8c79;background:#f8fdfa;color:#0c6f60;min-height:46px;border-radius:999px;font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.admin-passkey:hover{background:#e6f7f1}
+
+.admin-support{display:inline-flex;align-items:center;gap:8px;justify-content:center;background:none;color:#133239;border:0;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;margin-top:16px;padding:4px 0 0}
+
+.admin-portal-links{display:flex;justify-content:center;align-items:center;gap:11px;margin:14px 0 0;flex-wrap:wrap}
+.admin-portal .admin-portal-links .login-role-switcher{position:static;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:0;border:0;background:transparent;transform:none;width:auto}
+.admin-portal .login-role-switcher a{display:grid;place-items:center;width:27px;height:27px;border:1px solid #beddd7;border-radius:50%;padding:0;background:#ffffffcc;color:#418779}
+.admin-portal .login-role-switcher a.active{color:#fff;background:#008e78;border-color:#008e78}
+.admin-portal .login-role-switcher a:hover{background:#d2f1e7;color:#006a5c}
+.admin-portal-links>span{height:17px;width:1px;background:#87c4b6;opacity:.7}
+.admin-portal-links>button{font-family:inherit;color:#0d6e60;background:#ffffffbf;border:1px solid #beddd7;border-radius:999px;font-size:11px;line-height:1.4;padding:4px 12px;cursor:pointer;font-weight:500}
+.admin-portal-links>button:hover{background:#e2f6ef}
+
+.admin-portal :is(button,a,select):focus-visible{outline:2px solid #0ba88e;outline-offset:4px}
+.admin-portal .login-error{font-size:12px;margin:0 0 12px;line-height:1.6;padding:9px 12px;color:#9a3543;background:#fff0f0;border-radius:8px}
+.admin-help-content{font-size:15px;line-height:1.8}
+.admin-help-content>svg{color:#069a81;margin-bottom:10px}
+.admin-help-content dl{padding:8px 18px;background:var(--bg);border-radius:10px;margin:18px 0}
+.admin-help-content dl>div{padding:10px 0;border-bottom:1px solid var(--border)}
+.admin-help-content dl>div:last-child{border:0}
+.admin-help-content dt{font-size:13px;color:var(--muted)}
+.admin-help-content dd{margin:3px 0 0;overflow-wrap:anywhere}
+.admin-help-note{font-size:12px!important;line-height:1.7;color:var(--muted);margin:18px 0 0}
+
+@media(max-width:1180px) and (min-width:701px){
+  .admin-portal .admin-auth-area{width:38%;right:3%;top:12%;min-width:310px}
+  .admin-header{left:3%;gap:16px;top:20px}
+  .admin-portal .admin-scene .admin-story-copy{left:3.5%;top:21%;width:52%}
+  .admin-story-copy h2{font-size:clamp(26px,3vw,36px)}
+  .role-login.admin-portal .admin-story-copy>p{font-size:15px}
+  .admin-feature-strip{left:3.5%;gap:12px;max-width:64%}
+  .admin-feature-item{padding-right:12px}
+  .admin-feature-item>b{font-size:11px}
+}
+
+@media(max-width:700px){
+  .role-login.admin-portal{display:flex;flex-direction:column;height:auto;min-height:100svh;max-height:none;overflow-x:hidden;background:#eef9f6}
+  .role-login.admin-portal .admin-scene{position:relative;inset:auto;width:100%;height:420px;min-height:420px;clip-path:none;flex-shrink:0}
+  .admin-portal .admin-scene .admin-scene-photo{object-position:62% center}
+  .admin-portal .admin-scene .admin-scene-shade{background:linear-gradient(90deg,#003630f2 0%,#003b35c8 55%,#00383140 92%),linear-gradient(0deg,#003c36a0,transparent 70%)}
+  .admin-header{top:14px;left:4.5%;right:4.5%;gap:10px}
+  .admin-brand-emblem{width:38px;height:48px}
+  .admin-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
+  .admin-brand>span:last-child{font-size:21px}
+  .admin-brand strong{font-size:16px}
+  .admin-brand small{font-size:8px}
+  .admin-header-rule,.admin-header>div{display:none}
+  .admin-portal .admin-language{right:4.5%;top:16px}
+  .admin-portal .admin-language .language{padding:4px 9px}
+  .admin-portal .admin-language .language select{font-size:11px;max-width:80px}
+  .admin-portal .admin-scene .admin-story-copy{top:112px;left:4.5%;width:85%;max-width:none}
+  .admin-story-copy h2{font-size:28px;margin-bottom:14px}
+  .role-login.admin-portal .admin-story-copy>p{font-size:13.5px;margin-top:12px}
+  .admin-feature-strip{left:4.5%;right:4.5%;bottom:18px;max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .admin-feature-item{border-right:0;padding-right:0}
+  .admin-feature-item>span{width:30px;height:30px}
+  .admin-feature-item>b{font-size:11px;max-width:none}
+  .admin-ribbon{display:none}
+  .admin-portal .admin-auth-area{position:relative;inset:auto;z-index:5;width:100%;min-width:0;max-width:none;padding:24px 5% 40px}
+  .admin-login-card{max-width:460px;margin:auto;padding:22px 22px 20px}
+  .admin-shield-emblem{width:118px;height:78px}
+  .admin-login-card h1{font-size:24px}
+}
+
+@media(prefers-reduced-motion:reduce){.admin-portal *{transition:none!important}}
