@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, Eye, EyeOff, Fingerprint, Headset, LockKeyhole, MapPin, UserRound, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, Fingerprint, Headset, MapPin, Users } from 'lucide-react';
 import { LanguageSelect, useI18n } from './i18n';
-import { PortalBrand, PortalHelpModal, PortalRoleLinks, readRememberedIdentity, saveRememberedIdentity } from './PortalLoginShared';
+import { PortalBrand, PortalHelpModal, PortalRoleLinks } from './PortalLoginShared';
+import { StaffCredentials, StaffLoginFeedback } from './StaffLogin';
 import './phc-login.css';
 
-export const PHC_REMEMBER_KEY = 'manyam-phc-login-name';
-export function rememberedPhcIdentity() { return readRememberedIdentity(PHC_REMEMBER_KEY); }
 
 function PhcEmblem() {
   return <svg className="phc-centre-emblem" viewBox="0 0 180 120" aria-hidden="true">
@@ -28,14 +27,9 @@ function PhcEmblem() {
   </svg>;
 }
 
-export default function PhcLogin({ role, roles, identity, password, visible, error, onIdentity, onPassword, onVisible, onSubmit, onFill }) {
+export default function PhcLogin({ role, roles, form }) {
   const { tr } = useI18n();
-  const [remember, setRemember] = useState(() => Boolean(rememberedPhcIdentity()));
   const [help, setHelp] = useState(null);
-  const submit = event => {
-    const success = onSubmit(event);
-    if (success) saveRememberedIdentity(PHC_REMEMBER_KEY, identity, remember);
-  };
   const features = [
     [MapPin, 'Village Coverage'],
     [Users, 'ASHA Coordination'],
@@ -97,44 +91,23 @@ export default function PhcLogin({ role, roles, identity, password, visible, err
         <h1 aria-label={tr(role.name) + tr(' login')}>{tr('PHC Medical Officer Portal')}</h1>
         <p className="phc-login-subtitle"><span />{tr('Secure access to primary health centre services')}<span /></p>
 
-        <form onSubmit={submit} className="phc-login-form">
-          <label className="phc-input">
-            <span className="phc-sr-only">{tr('PHC ID / Email')}</span>
-            <UserRound size={21} />
-            <input name="identity" type="text" autoComplete="username" placeholder={tr('PHC ID / Email')} value={identity} required onChange={event => onIdentity(event.target.value)} />
-          </label>
-
-          <label className="phc-input phc-password">
-            <span className="phc-sr-only">{tr('Password')}</span>
-            <LockKeyhole size={20} />
-            <input name="password" autoComplete="current-password" type={visible ? 'text' : 'password'} placeholder={tr('Password')} value={password} required onChange={event => onPassword(event.target.value)} />
-            <button type="button" onClick={onVisible} aria-label={tr(visible ? 'Hide password' : 'Show password')}>
-              {visible ? <Eye size={19} /> : <EyeOff size={19} />}
-            </button>
-          </label>
-
+        <form onSubmit={form.submit} className="phc-login-form">
+          <StaffCredentials form={form} prefix="phc" emailLabel="PHC officer username"/>
           <div className="phc-form-options">
             <label>
-              <input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) saveRememberedIdentity(PHC_REMEMBER_KEY, '', false); }} />
-              {tr('Remember me')}
+              <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
+              {tr('Remember email')}
             </label>
             <button type="button" onClick={() => setHelp('password')}>{tr('Forgot password?')}</button>
           </div>
 
-          {error && <p className="login-error" role="alert">{tr(error)}</p>}
+          <StaffLoginFeedback form={form}/>
 
-          <button className="login-submit phc-submit" type="submit" aria-label={tr('Sign in as ') + tr(role.name.toLowerCase())}>
+          <button className="login-submit phc-submit" type="submit" disabled={form.disabled} aria-label={tr('Sign in as ') + tr(role.name.toLowerCase())}>
             <span className="phc-submit-icon" aria-hidden="true"><ArrowRight size={17} /></span>
-            <span>{tr('Secure Sign In')}</span>
+            <span role="status">{tr(form.loading?form.progress:'Secure Sign In')}</span>
           </button>
         </form>
-
-        <div className="phc-or"><span />{tr('or')}<span /></div>
-
-        <button type="button" className="phc-passkey" onClick={() => setHelp('passkey')}>
-          <Fingerprint size={21} />
-          {tr('Sign in with Passkey')}
-        </button>
 
         <button type="button" className="phc-support" onClick={() => setHelp('support')}>
           <Headset size={17} />
@@ -142,22 +115,10 @@ export default function PhcLogin({ role, roles, identity, password, visible, err
         </button>
       </section>
 
-      <PortalRoleLinks role={role} roles={roles} onFill={onFill} className="phc-portal-links" />
+      <PortalRoleLinks role={role} roles={roles} className="phc-portal-links" />
     </main>
 
-    <PortalHelpModal
-      help={help}
-      onClose={() => setHelp(null)}
-      onFill={onFill}
-      idLabel="PHC ID"
-      idValue={role.phcId}
-      emailLabel="Officer email"
-      emailValue={role.identity}
-      passwordValue={role.passwordHint}
-      passkeyMessage="Passkey sign-in is not configured for this workspace. Use your officer email or PHC ID and password."
-      passwordMessage="Password recovery is not connected. Use the workspace account below or contact your programme administrator."
-      supportMessage="Use these workspace credentials to sign in. For access changes, contact your programme administrator."
-      rememberNote="Remember me stores only your username on this device, never your password."
-    />
+    <PortalHelpModal help={help} onClose={() => setHelp(null)}/>
   </div>;
 }
+

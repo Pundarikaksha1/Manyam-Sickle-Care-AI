@@ -1,0 +1,1120 @@
+
+from __future__ import annotations
+
+import importlib
+import hashlib
+import argparse
+import json
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import tensorflow as tf
+
+
+maximum_filter = getattr(importlib.import_module('scipy.ndimage._filters'), 'maximum_filter')
+import numpy as np
+import PIL.Image as Image
+gaussian_filter = getattr(importlib.import_module('scipy.ndimage._filters'), 'gaussian_filter')
+import cv2 as cv2
+cdist = getattr(importlib.import_module('scipy.spatial.distance'), 'cdist')
+import pandas as pd
+
+CLASSIFIER_SIZE = 224
+CROP_SIZE = 48
+config = {'model_version': 'V2', 'model_path': '/content/drive/MyDrive/Manyam_Sickle_Care_AI/training_results/20261215_054112/localization_v2_experimental/mobilenetv3_rbc_localizer_v2_best.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
+DEFAULT_CROP_SIZE = 48
+MAX_CROP_SIZE = 80
+MIN_CROP_SIZE = 40
+GATE_THRESHOLD = 0.95
+MAX_GREEN_ARTIFACT = 0.005
+MIN_CENTER_CONTRAST = 8.0
+quality_thresholds = {'min_laplacian': 0.9383411407470703, 'min_tenengrad': 83.16915893554688, 'min_brightness': 130.76382254464284, 'max_brightness': 170.1674035395408, 'min_contrast': 14.19131825863155}
+MAX_CELL_AREA_RATIO = 0.8
+MAX_CENTER_OFFSET = 0.18
+MIN_CELL_AREA_RATIO = 0.04
+CIRCULAR_THRESHOLD = 0.70
+ELONGATED_CONFIDENCE_THRESHOLD = 0.60
+ELONGATED_THRESHOLD = 0.45
+CLASS_NAMES = ['Circular', 'Elongated', 'Other']
+
+def detect_centers(heatmap, threshold, min_distance):
+
+    local_max = maximum_filter(
+        heatmap, size=3, mode="nearest"
+    )
+
+    peaks = (
+        (heatmap == local_max) &
+        (heatmap >= threshold)
+    )
+
+    coordinates = np.argwhere(peaks)
+
+    scores = heatmap[
+        coordinates[:, 0],
+        coordinates[:, 1]
+    ]
+
+    order = np.argsort(-scores)
+
+    selected = []
+
+    for idx in order:
+
+        y, x = coordinates[idx]
+
+        if all(
+            (x - sx)**2 + (y - sy)**2
+            >= min_distance**2
+            for sx, sy, score in selected
+        ):
+
+            selected.append((
+                int(x),
+                int(y),
+                float(heatmap[y, x])
+            ))
+
+    return selected
+
+
+def extract_rbc_crops(pair):
+
+    with Image.open(pair["image"]) as img:
+
+        original = np.array(
+            img.convert("RGB")
+        )
+
+    height, width = original.shape[:2]
+
+    resized = np.array(
+        Image.fromarray(original).resize(
+            (320, 240),
+            Image.Resampling.BILINEAR
+        ),
+        dtype=np.float32
+    )
+
+    # Generate localization heatmap
+    heatmap = final_localizer(
+        resized[None, ...],
+        training=False
+    ).numpy()[0, ..., 0]
+
+    heatmap = gaussian_filter(
+        heatmap,
+        sigma=config["gaussian_sigma"]
+    )
+
+    centers = detect_centers(
+        heatmap,
+        threshold=config["peak_threshold"],
+        min_distance=config["min_distance"]
+    )
+
+    crops = []
+    metadata = []
+    half = CROP_SIZE // 2
+    edge_review = 0
+
+    for x, y, score in centers:
+
+        # Convert to original image coordinates
+        ox = int(round(x * width / 320))
+        oy = int(round(y * height / 240))
+
+        x1 = ox - half
+        y1 = oy - half
+        x2 = x1 + CROP_SIZE
+        y2 = y1 + CROP_SIZE
+
+        # Incomplete edge crops require review
+        if (
+            x1 < 0 or y1 < 0 or
+            x2 > width or y2 > height
+        ):
+            edge_review += 1
+            continue
+
+        crop = original[y1:y2, x1:x2]
+
+        crop = np.array(
+            Image.fromarray(crop).resize(
+                (CLASSIFIER_SIZE, CLASSIFIER_SIZE),
+                Image.Resampling.BILINEAR
+            ),
+            dtype=np.uint8
+        )
+
+        crops.append(crop)
+
+        metadata.append({
+            "X": ox,
+            "Y": oy,
+            "Localization Score": float(score)
+        })
+
+    return original, crops, metadata, centers, edge_review
+
+
+def estimate_crop_size(image, x, y):
+
+    h, w = image.shape[:2]
+    radius = MAX_CROP_SIZE // 2
+
+    x1 = max(0, x - radius)
+    y1 = max(0, y - radius)
+    x2 = min(w, x + radius)
+    y2 = min(h, y + radius)
+
+    patch = image[y1:y2, x1:x2]
+
+    gray = cv2.cvtColor(
+        patch, cv2.COLOR_RGB2GRAY
+    )
+
+    blurred = cv2.GaussianBlur(
+        gray, (5, 5), 0
+    )
+
+    _, binary = cv2.threshold(
+        blurred, 0, 255,
+        cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU
+    )
+
+    binary = cv2.morphologyEx(
+        binary,
+        cv2.MORPH_CLOSE,
+        np.ones((5, 5), np.uint8)
+    )
+
+    count, labels, stats, centroids = (
+        cv2.connectedComponentsWithStats(binary)
+    )
+
+    label = labels[y-y1, x-x1]
+
+    if label == 0:
+        return DEFAULT_CROP_SIZE, "Uncertain"
+
+    _, _, bw, bh, area = stats[label]
+
+    if area < 30:
+        return DEFAULT_CROP_SIZE, "Uncertain"
+
+    if (bw >= patch.shape[1]-2 or
+        bh >= patch.shape[0]-2):
+
+        return DEFAULT_CROP_SIZE, "Boundary Review"
+
+    size = int(np.clip(
+        max(bw, bh)*1.3,
+        MIN_CROP_SIZE,
+        MAX_CROP_SIZE
+    ))
+
+    return size, "Estimated"
+
+
+def advanced_quality_check(image):
+
+    image = np.asarray(image)
+
+    if (
+        image.shape != (224, 224, 3)
+        or not np.isfinite(image).all()
+        or image.min() < 0
+        or image.max() > 255
+    ):
+        return {
+            "status": "Review Required",
+            "issues": ["Invalid Image Input"]
+        }
+
+    image = image.astype(np.uint8)
+
+    gray = cv2.cvtColor(
+        image, cv2.COLOR_RGB2GRAY
+    )
+
+    # Laplacian sharpness
+    laplacian = float(
+        cv2.Laplacian(gray, cv2.CV_64F).var()
+    )
+
+    # Tenengrad sharpness
+    gx = cv2.Sobel(
+        gray, cv2.CV_64F, 1, 0, ksize=3
+    )
+
+    gy = cv2.Sobel(
+        gray, cv2.CV_64F, 0, 1, ksize=3
+    )
+
+    tenengrad = float(
+        np.mean(gx**2 + gy**2)
+    )
+
+    # Brightness and contrast
+    brightness = float(gray.mean())
+    contrast = float(gray.std())
+
+    issues = []
+
+    if laplacian < quality_thresholds["min_laplacian"]:
+        issues.append("Low Laplacian Sharpness")
+
+    if tenengrad < quality_thresholds["min_tenengrad"]:
+        issues.append("Low Tenengrad Sharpness")
+
+    if brightness < quality_thresholds["min_brightness"]:
+        issues.append("Dark Image")
+
+    if brightness > quality_thresholds["max_brightness"]:
+        issues.append("Overexposed Image")
+
+    if contrast < quality_thresholds["min_contrast"]:
+        issues.append("Low Contrast")
+
+    status = (
+        "Review Required"
+        if issues
+        else "Quality Passed"
+    )
+
+    return {
+        "status": status,
+        "laplacian": laplacian,
+        "tenengrad": tenengrad,
+        "brightness": brightness,
+        "contrast": contrast,
+        "issues": issues
+    }
+
+
+def verify_rbc_crop(image, gate_score):
+
+    image = np.asarray(image, dtype=np.float32)
+
+    h, w = image.shape[:2]
+
+    yy, xx = np.mgrid[0:h, 0:w]
+
+    radius = np.sqrt(
+        ((xx - (w - 1) / 2) / w)**2 +
+        ((yy - (h - 1) / 2) / h)**2
+    )
+
+    # Central region and surrounding ring
+    center = image[radius <= 0.12]
+
+    surrounding = image[
+        (radius >= 0.30) &
+        (radius <= 0.42)
+    ]
+
+    center_contrast = float(
+        np.linalg.norm(
+            center.mean(axis=0) -
+            surrounding.mean(axis=0)
+        )
+    )
+
+    # Detect strong green annotation artifacts
+    red = image[..., 0]
+    green = image[..., 1]
+    blue = image[..., 2]
+
+    artifact_mask = (
+        (green - red > 25) &
+        (green - blue > 25)
+    )
+
+    artifact_ratio = float(
+        artifact_mask.mean()
+    )
+
+    issues = []
+
+    # Check 1: Input validation
+    if gate_score < GATE_THRESHOLD:
+
+        issues.append(
+            "Uncertain RBC Input"
+        )
+
+    # Check 2: Central cell contrast
+    if center_contrast < MIN_CENTER_CONTRAST:
+
+        issues.append(
+            "Low Center Contrast"
+        )
+
+    # Check 3: Microscope markings
+    if artifact_ratio >= MAX_GREEN_ARTIFACT:
+
+        issues.append(
+            "Possible Green Artifact"
+        )
+
+    # Check 4: Existing image quality engine
+    quality_status = "Not Restored"
+
+    if callable(
+        globals().get("advanced_quality_check")
+    ):
+
+        quality = advanced_quality_check(
+            image.astype(np.uint8)
+        )
+
+        quality_status = quality["status"]
+
+        if quality_status != "Quality Passed":
+
+            issues.append(
+                "Image Quality Review"
+            )
+
+    status = (
+        "Review Required"
+        if issues
+        else "RBC Candidate"
+    )
+
+    return {
+
+        "RBC Score (%)":
+            round(float(gate_score) * 100, 2),
+
+        "Center Contrast":
+            round(center_contrast, 2),
+
+        "Green Artifact (%)":
+            round(artifact_ratio * 100, 2),
+
+        "Quality Engine":
+            quality_status,
+
+        "Status": status,
+
+        "Issues":
+            ", ".join(issues) if issues else "None",
+
+        "Expert Review Required": True
+
+    }
+
+
+def verify_cell_center(image):
+
+    image = np.asarray(image, dtype=np.uint8)
+
+    h, w = image.shape[:2]
+
+    gray = cv2.cvtColor(
+        image, cv2.COLOR_RGB2GRAY
+    )
+
+    blurred = cv2.GaussianBlur(
+        gray, (5, 5), 0
+    )
+
+    # Identify potential cell regions
+    _, binary = cv2.threshold(
+        blurred,
+        0,
+        255,
+        cv2.THRESH_BINARY_INV +
+        cv2.THRESH_OTSU
+    )
+
+    binary = cv2.morphologyEx(
+        binary,
+        cv2.MORPH_CLOSE,
+        np.ones((5, 5), np.uint8)
+    )
+
+    contours, _ = cv2.findContours(
+        binary,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE
+    )
+
+    cx = (w - 1) / 2
+    cy = (h - 1) / 2
+
+    overlay = image.copy()
+
+    result = {
+        "Center Status": "Review Required",
+        "Center Offset": None,
+        "Cell Area (%)": None,
+        "Center Issues": "No reliable central region"
+    }
+
+    # Find a contour containing the crop center
+    candidates = []
+
+    for contour in contours:
+
+        area_ratio = (
+            cv2.contourArea(contour) / (h * w)
+        )
+
+        if area_ratio < MIN_CELL_AREA_RATIO:
+            continue
+
+        inside = cv2.pointPolygonTest(
+            contour,
+            (float(cx), float(cy)),
+            False
+        )
+
+        if inside >= 0:
+            candidates.append(contour)
+
+    if candidates:
+
+        contour = max(
+            candidates,
+            key=cv2.contourArea
+        )
+
+        area_ratio = (
+            cv2.contourArea(contour) / (h * w)
+        )
+
+        moments = cv2.moments(contour)
+
+        issues = []
+
+        if moments["m00"] > 0:
+
+            cell_x = (
+                moments["m10"] / moments["m00"]
+            )
+
+            cell_y = (
+                moments["m01"] / moments["m00"]
+            )
+
+            offset = float(np.sqrt(
+                ((cell_x - cx) / w)**2 +
+                ((cell_y - cy) / h)**2
+            ))
+
+            if offset > MAX_CENTER_OFFSET:
+                issues.append("Off-center region")
+
+            if area_ratio > MAX_CELL_AREA_RATIO:
+                issues.append("Oversized region")
+
+            x, y, bw, bh = cv2.boundingRect(contour)
+
+            if (
+                x <= 1 or y <= 1 or
+                x + bw >= w - 1 or
+                y + bh >= h - 1
+            ):
+                issues.append("Boundary or touching cell")
+
+            status = (
+                "Review Required"
+                if issues
+                else "Centered RBC Candidate"
+            )
+
+            result = {
+                "Center Status": status,
+                "Center Offset": round(offset, 4),
+                "Cell Area (%)": round(
+                    area_ratio * 100, 2
+                ),
+                "Center Issues": (
+                    ", ".join(issues)
+                    if issues else "None"
+                )
+            }
+
+            color = (
+                (0, 255, 0)
+                if not issues
+                else (255, 165, 0)
+            )
+
+            cv2.drawContours(
+                overlay,
+                [contour],
+                -1,
+                color,
+                2
+            )
+
+            cv2.circle(
+                overlay,
+                (int(cell_x), int(cell_y)),
+                4,
+                (0, 255, 255),
+                -1
+            )
+
+    # Mark original crop center
+    cv2.drawMarker(
+        overlay,
+        (int(cx), int(cy)),
+        (255, 0, 0),
+        cv2.MARKER_CROSS,
+        15,
+        2
+    )
+
+    return result, overlay
+
+
+def advanced_safety_prediction(
+    probabilities,
+    circular_threshold=CIRCULAR_THRESHOLD
+):
+
+    probabilities = np.asarray(
+        probabilities, dtype=np.float32
+    )
+
+    if (
+        probabilities.shape != (3,)
+        or not np.isfinite(probabilities).all()
+        or np.any(probabilities < 0)
+        or np.any(probabilities > 1)
+        or not np.isclose(probabilities.sum(), 1.0, atol=0.001)
+    ):
+        return "Uncertain - Manual Review"
+
+    predicted = int(np.argmax(probabilities))
+    confidence = float(np.max(probabilities))
+    elongated_score = float(probabilities[1])
+
+    if predicted == 1 and elongated_score >= ELONGATED_CONFIDENCE_THRESHOLD:
+        return "Elongated - Review"
+
+    if elongated_score >= ELONGATED_THRESHOLD:
+        return "Suspected Elongated - Review"
+
+    if predicted == 2:
+        return "Other Morphology - Review"
+
+    if confidence < circular_threshold:
+        return "Uncertain - Manual Review"
+
+    return "Circular Morphology Candidate"
+
+
+def analyze_full_blood_smear(pair):
+
+    original, _, _, centers, _ = (
+        extract_rbc_crops(pair)
+    )
+
+    height, width = original.shape[:2]
+
+    records = []
+    cell_crops = {}
+
+    # 1. Adaptive cell extraction
+    for i, (x, y, score) in enumerate(centers):
+
+        cell_id = i + 1
+
+        ox = int(np.clip(
+            round(x * width / 320), 0, width - 1
+        ))
+
+        oy = int(np.clip(
+            round(y * height / 240), 0, height - 1
+        ))
+
+        size, size_status = estimate_crop_size(
+            original, ox, oy
+        )
+
+        x1 = ox - size // 2
+        y1 = oy - size // 2
+
+        x2 = x1 + size
+        y2 = y1 + size
+
+        issues = []
+
+        if size_status != "Estimated":
+            issues.append("Uncertain Cell Size")
+
+        edge = (
+            x1 < 0 or y1 < 0 or
+            x2 > width or y2 > height
+        )
+
+        if edge:
+
+            issues.append("Incomplete Edge Cell")
+
+        else:
+
+            crop = original[y1:y2, x1:x2]
+
+            crop = np.array(
+                Image.fromarray(crop).resize(
+                    (224, 224),
+                    Image.Resampling.BILINEAR
+                )
+            )
+
+            cell_crops[cell_id] = crop
+
+        records.append({
+
+            "Cell ID": cell_id,
+            "X": ox,
+            "Y": oy,
+            "Crop Size": size,
+            "Localization Score": float(score),
+            "Issues": issues,
+            "RBC Score (%)": None,
+            "Morphology": "Not Classified",
+            "Morphology Score (%)": None,
+            "Safety Result": "Review Required",
+            "Expert Review Required": True
+
+        })
+
+
+    # 2. Possible duplicate detection
+    if len(records) > 1:
+
+        coordinates = np.array([
+            [r["X"], r["Y"]] for r in records
+        ])
+
+        distances = cdist(
+            coordinates, coordinates
+        )
+
+        for i in range(len(records)):
+
+            for j in range(i + 1, len(records)):
+
+                limit = 0.45 * min(
+                    records[i]["Crop Size"],
+                    records[j]["Crop Size"]
+                )
+
+                if distances[i, j] < limit:
+
+                    for k in [i, j]:
+
+                        if "Possible Duplicate" not in records[k]["Issues"]:
+
+                            records[k]["Issues"].append(
+                                "Possible Duplicate"
+                            )
+
+
+    # 3. Input validation
+    crop_ids = list(cell_crops.keys())
+
+    if crop_ids:
+
+        batch = np.asarray([
+            cell_crops[i] for i in crop_ids
+        ], dtype=np.float32)
+
+        gate_scores = gate_model.predict(
+            batch,
+            batch_size=16,
+            verbose=0
+        ).ravel()
+
+        assert len(gate_scores) == len(crop_ids)
+
+        for cell_id, gate_score in zip(
+            crop_ids, gate_scores
+        ):
+
+            crop = cell_crops[cell_id]
+
+            record = records[cell_id - 1]
+
+            record["RBC Score (%)"] = round(
+                float(gate_score) * 100, 2
+            )
+
+            if not np.isfinite(gate_score) or not 0 <= gate_score <= 1:
+
+                record["Issues"].append(
+                    "Invalid Validator Score"
+                )
+
+                continue
+
+            # Quality and artifact verification
+            verification = verify_rbc_crop(
+                crop, gate_score
+            )
+
+            if verification["Issues"] != "None":
+
+                record["Issues"].append(
+                    verification["Issues"]
+                )
+
+            # Advanced quality verification
+            quality = advanced_quality_check(crop)
+
+            if quality["status"] != "Quality Passed":
+
+                record["Issues"].extend(
+                    quality["issues"]
+                )
+
+            # Cell center verification
+            center_result, _ = verify_cell_center(
+                crop
+            )
+
+            if center_result["Center Status"] != "Centered RBC Candidate":
+
+                record["Issues"].append(
+                    center_result["Center Issues"]
+                )
+
+
+    # 4. Select validated RBC candidates for morphology classification
+    # Advisory quality/center/size issues are preserved as review flags rather than blocking classification
+    candidate_ids = [
+
+        r["Cell ID"]
+
+        for r in records
+
+        if r["Cell ID"] in cell_crops
+
+        and "Uncertain RBC Input" not in r["Issues"]
+
+        and "Invalid Validator Score" not in r["Issues"]
+
+    ]
+
+
+    # 5. Morphology classification
+    if candidate_ids:
+
+        batch = np.asarray([
+            cell_crops[i] for i in candidate_ids
+        ], dtype=np.float32)
+
+        predictions = rbc_classifier.predict(
+            batch,
+            batch_size=16,
+            verbose=0
+        )
+
+        assert predictions.shape == (
+            len(candidate_ids), 3
+        )
+
+        for cell_id, probs in zip(
+            candidate_ids, predictions
+        ):
+
+            record = records[cell_id - 1]
+
+            if (
+                not np.isfinite(probs).all()
+                or np.any(probs < 0)
+                or np.any(probs > 1)
+                or not np.isclose(
+                    probs.sum(), 1.0, atol=0.001
+                )
+            ):
+                record["Issues"].append(
+                    "Invalid Classifier Output"
+                )
+                continue
+
+            predicted = int(np.argmax(probs))
+            if predicted == 1 and float(probs[1]) < ELONGATED_CONFIDENCE_THRESHOLD:
+                # Avoid false-positive sickle labels on low-confidence/ambiguous crops
+                predicted = 2
+
+            record["Morphology"] = (
+                CLASS_NAMES[predicted]
+            )
+
+            record["Morphology Score (%)"] = round(
+                float(np.max(probs)) * 100, 2
+            )
+
+            safety_label = advanced_safety_prediction(probs)
+
+            if record["Issues"]:
+                record["Safety Result"] = (
+                    f"{safety_label} (Quality Review)"
+                    if safety_label != "Uncertain - Manual Review"
+                    else "Uncertain - Manual Review"
+                )
+            else:
+                record["Safety Result"] = safety_label
+
+
+    # 6. Prepare final results
+    for record in records:
+
+        record["Issues"] = ", ".join(
+            dict.fromkeys(record["Issues"])
+        ) or "None"
+
+    results = pd.DataFrame(records)
+
+    return original, results, cell_crops
+
+
+
+
+MODEL_FILES = {'classifier': 'rbc_morphology_classifier.keras', 'validator': 'rbc_input_validator.keras', 'localizer': 'rbc_localizer_v2.keras'}
+
+MODEL_ALIASES = {'final_localizer': 'localizer', 'gate_model': 'validator', 'rbc_classifier': 'classifier'}
+
+
+
+def load_engine(package_directory):
+
+    package = Path(package_directory).resolve()
+
+    with open(package / "manifest.json") as f:
+        manifest = json.load(f)
+
+    hashes = {
+        record["file"]: record["sha256"]
+        for record in manifest["files"]
+    }
+
+    loaded_models = {}
+
+    for role, filename in MODEL_FILES.items():
+
+        relative = "models/" + filename
+        path = package / relative
+
+        if not path.is_file():
+            raise FileNotFoundError(path)
+
+        digest = hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+
+        if digest != hashes[relative]:
+            raise RuntimeError(
+                f"Model integrity failure: {filename}"
+            )
+
+        loaded_models[role] = (
+            tf.keras.models.load_model(
+                str(path),
+                compile=False
+            )
+        )
+
+    for alias, role in MODEL_ALIASES.items():
+
+        globals()[alias] = loaded_models[role]
+
+    return loaded_models
+
+
+from gradcam_service import generate_smear_and_cell_explanations
+
+def analyze_image(image_path, include_explainability: bool = True):
+
+    path = Path(image_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(path)
+
+    if path.suffix.lower() not in {
+        ".jpg", ".jpeg", ".png"
+    }:
+
+        raise ValueError("Unsupported file extension")
+
+    # No ground-truth annotations are supplied.
+    pair = {
+        "image": path,
+        "annotations": []
+    }
+
+    image, results, crops = (
+        analyze_full_blood_smear(pair)
+    )
+
+    if results.empty:
+
+        classified = 0
+        morphology_counts = {
+            name: 0 for name in CLASS_NAMES
+        }
+        safety_counts = {}
+
+    else:
+
+        classified = int(
+            results["Morphology"].isin(
+                CLASS_NAMES
+            ).sum()
+        )
+        morphology_counts = {
+            name: int((results["Morphology"] == name).sum())
+            for name in CLASS_NAMES
+        }
+        safety_counts = {
+            str(k): int(v)
+            for k, v in results["Safety Result"].value_counts().items()
+        }
+
+    total = len(results)
+
+    if include_explainability:
+        try:
+            explainability = generate_smear_and_cell_explanations(
+                rbc_classifier,
+                image,
+                results,
+                crops,
+                CLASS_NAMES,
+            )
+        except Exception as exc:
+            explainability = {
+                "available": False,
+                "reason": f"Grad-CAM explanation failed: {exc}",
+            }
+    else:
+        explainability = {
+            "available": False,
+            "reason": "Explainability disabled for this call.",
+        }
+
+    sickle_count = morphology_counts.get("Elongated", 0)
+    sickle_ratio = round((sickle_count / classified * 100), 2) if classified else 0.0
+    if classified == 0:
+        screening_result = "Inconclusive - Review Required"
+    elif sickle_count == 0 or (sickle_ratio < 5.0 and sickle_count < 3):
+        screening_result = "Negative (Normal RBC Morphology)"
+    elif sickle_ratio < 10.0 and sickle_count < 5:
+        screening_result = "Borderline - Expert Review Recommended"
+    else:
+        screening_result = "Positive Screening Flag (Elevated Sickle-Shaped RBCs)"
+
+    return {
+
+        "project": "Manyam Sickle Care AI",
+
+        "status": "Experimental research output",
+
+        "screening_result": screening_result,
+
+        "sickle_percentage": sickle_ratio,
+
+        "image": path.name,
+
+        "detected_candidates": total,
+
+        "classified_candidates": classified,
+
+        "unclassified_candidates":
+            total - classified,
+
+        "classification_coverage_percent": (
+            round(classified / total * 100, 2)
+            if total else 0.0
+        ),
+
+        "morphology_counts": morphology_counts,
+
+        "safety_counts": safety_counts,
+
+        "explainability": explainability,
+
+        "candidates": json.loads(
+            results.to_json(
+                orient="records",
+                double_precision=12
+            )
+        ),
+
+        "classifier_mapping_verified": False,
+
+        "training_preprocessing_verified": False,
+
+        "clinical_diagnosis": False,
+
+        "expert_review_required": True,
+
+        "quality_engine_v3_active": False
+
+    }
+
+
+def main():
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--package",
+        required=True
+    )
+
+    parser.add_argument(
+        "--images",
+        nargs="+",
+        required=True
+    )
+
+    parser.add_argument(
+        "--output-dir",
+        required=True
+    )
+
+    args = parser.parse_args()
+
+    output_dir = Path(args.output_dir)
+
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    load_engine(args.package)
+
+    for image_path in args.images:
+
+        result = analyze_image(image_path)
+
+        destination = output_dir / (
+            Path(image_path).stem + "_analysis.json"
+        )
+
+        with open(destination, "w") as f:
+
+            json.dump(
+                result,
+                f,
+                indent=4,
+                allow_nan=False
+            )
+
+        print("Result saved:", destination)
+
+
+if __name__ == "__main__":
+    main()

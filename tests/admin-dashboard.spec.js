@@ -1,16 +1,10 @@
 import { expect, test } from '@playwright/test';
-
-async function openAs(page, roleId, route) {
-  await page.addInitScript(id => sessionStorage.setItem('manyam-demo-session', JSON.stringify({
-    roleId: id, expiresAt: Date.now() + 900000,
-  })), roleId);
-  await page.goto(`/#/${route}`);
-}
+import { mockSupabase, submitAdminLogin } from './supabase-auth-fixture.js';
 
 test('administrator sees aggregate reports and cannot open patient-level routes', async ({ page }) => {
+  await mockSupabase(page);
   await page.goto('/#/login/admin');
-  await page.getByRole('button', { name: 'Fill login details' }).click();
-  await page.getByRole('button', { name: 'Sign in as administrator' }).click();
+  await submitAdminLogin(page);
   await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible();
   await expect(page.locator('.sidebar nav a')).toHaveText(['Dashboard', 'Staff Management', 'Village Monitoring', 'Screening Camps', 'Reports']);
   await expect(page.locator('.admin-stat')).toHaveCount(4);
@@ -26,9 +20,11 @@ test('administrator sees aggregate reports and cannot open patient-level routes'
   }
 });
 
-test('staff changes carry into camp planning and saved camps appear in the ASHA camp view', async ({ page, context }) => {
+test('staff changes carry into camp planning and saved camps persist after reload', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openAs(page, 'admin', 'staff-management');
+  await mockSupabase(page);
+  await page.goto('/#/staff-management');
+  await submitAdminLogin(page);
   await expect(page.getByRole('table', { name: 'Healthcare staff directory' })).toContainText('PHC medical officer');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole('button', { name: 'Edit staff entry LAB-001' }).click();
@@ -53,9 +49,4 @@ test('staff changes carry into camp planning and saved camps appear in the ASHA 
   await page.reload();
   await expect(page.getByRole('table', { name: 'Camp schedule' })).toContainText('Hukumpeta');
 
-  const asha = await context.newPage();
-  await openAs(asha, 'asha', 'staff-management');
-  await expect(asha.locator('.access-denied')).toBeVisible();
-  await asha.goto('/#/camps');
-  await expect(asha.getByRole('heading', { name: 'Hukumpeta outreach camp' })).toBeVisible();
 });

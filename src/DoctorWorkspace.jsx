@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, ClipboardCheck, FileText, Search, ShieldCheck, Stethoscope, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, FileText, Search, ShieldCheck, Stethoscope, Users } from 'lucide-react';
 import { useApp } from './appContext';
+import { useAuth } from './auth';
 import { useI18n } from './i18n';
 import './doctor-workspace.css';
 
@@ -67,9 +68,25 @@ function DemoNote() {
 
 function Dashboard() {
   const { tr } = useI18n();
+  const { session } = useAuth();
   const patients = useAssignedPatients();
   const { reports, followUps } = useDoctor();
+  const [aiAnalyses, setAiAnalyses] = useState([]);
   const recent = [...reports].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+
+  useEffect(() => {
+    if (!session?.token) return;
+    const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+    fetch(`${base}/api/v1/analyses`, { headers: { Authorization: `Bearer ${session.token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.analyses) setAiAnalyses(d.analyses); })
+      .catch(() => {});
+  }, [session?.token]);
+
+  const urgentQueue = aiAnalyses
+    .filter(a => a.review_status === 'Pending Expert Review' && (a.prediction_category === 'Elongated Present' || (a.elongated_count || 0) >= 1 || /Positive|Borderline/i.test(a.screening_result || '')))
+    .sort((a, b) => (b.elongated_count || 0) - (a.elongated_count || 0));
+
   const stats = [
     [Users, patients.length, 'Assigned patients'],
     [FileText, reports.filter(report => report.status !== 'Verified').length, 'Pending reports'],
@@ -77,8 +94,35 @@ function Dashboard() {
     [CalendarDays, followUps.filter(item => item.status === 'Due').length, 'Follow-ups due'],
   ];
   return <div className="doctor-page"><Header eyebrow="DOCTOR WORKSPACE" title="Doctor dashboard" description="Review assigned sample patients, incoming reports and follow-ups." /><DemoNote />
+    {urgentQueue.length > 0 && (
+      <section className="doctor-card" aria-label={tr('Action required')} style={{ borderLeft: '5px solid #dc2626', background: '#fef2f2', marginBottom: '18px' }}>
+        <div className="doctor-section-heading">
+          <div>
+            <h2 style={{ color: '#991b1b', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={20} aria-hidden="true" />
+              {tr('Action Required: Urgent AI Screening Reviews')} ({urgentQueue.length})
+            </h2>
+            <p style={{ color: '#7f1d1d' }}>{tr('Flagged blood smears awaiting Medical Officer verification, prioritized by sickle-shaped cell count.')}</p>
+          </div>
+          <Link className="doctor-link" to="/history" style={{ color: '#991b1b', fontWeight: 700 }}>
+            {tr('Open Priority Queue')} <ArrowRight size={15} />
+          </Link>
+        </div>
+        <div className="doctor-list">
+          {urgentQueue.slice(0, 3).map(item => (
+            <Link className="doctor-list-row" key={item.analysis_id} to={`/history?id=${encodeURIComponent(item.analysis_id)}`} style={{ background: '#ffffff', border: '1px solid #fecaca' }}>
+              <span>
+                <strong style={{ color: '#991b1b' }}>{item.image_name} · {item.prediction_category || `${item.elongated_count || 0} ${tr('Sickle Shape')}`}</strong>
+                <small>{tr('Patient ID')}: {item.patient_id || 'N/A'} · {tr('Sample')}: {item.sample_id || 'N/A'} · <code>{item.analysis_id.slice(0, 8)}</code></small>
+              </span>
+              <span className="doctor-status caution">{tr('Urgent Review')}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    )}
     <section className="doctor-stats" aria-label={tr('Doctor statistics')}>{stats.map(([Icon, count, label]) => <article className="doctor-stat" key={label}><span className="doctor-stat-icon"><Icon size={21} aria-hidden="true" /></span><strong>{count}</strong><span>{tr(label)}</span></article>)}</section>
-    <section className="doctor-card"><div className="doctor-section-heading"><div><h2>{tr('Recently received laboratory reports')}</h2><p>{tr('Illustrative laboratory handoffs; no live lab delivery is connected.')}</p></div><Link className="doctor-link" to="/reports">{tr('View reports')}</Link></div><div className="doctor-list">{recent.map(report => <Link className="doctor-list-row" key={report.sampleId} to={`/reports?report=${encodeURIComponent(report.sampleId)}`}><span><strong>{report.sampleId}</strong><small>{tr('Patient ID')} {report.patientId} · {report.receivedAt}</small></span><Status value={report.status} /></Link>)}</div></section>
+    <section className="doctor-card"><div className="doctor-section-heading"><div><h2>{tr('Recently received laboratory reports')}</h2><p>{tr('Illustrative laboratory handoffs; no live lab delivery is connected.')}</p></div><div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}><Link className="doctor-link" to="/history">{tr('AI Analysis History & Review')}</Link><Link className="doctor-link" to="/analytics">{tr('Research Analytics')}</Link><Link className="doctor-link" to="/reports">{tr('View reports')}</Link></div></div><div className="doctor-list">{recent.map(report => <Link className="doctor-list-row" key={report.sampleId} to={`/reports?report=${encodeURIComponent(report.sampleId)}`}><span><strong>{report.sampleId}</strong><small>{tr('Patient ID')} {report.patientId} · {report.receivedAt}</small></span><Status value={report.status} /></Link>)}</div></section>
   </div>;
 }
 

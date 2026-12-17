@@ -1,14 +1,23 @@
-import {test,expect} from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { mockSupabase } from './supabase-auth-fixture.js';
 
-test('ASHA ID sign-in preserves the requested page and remembers only the identifier',async({page})=>{
-  await page.goto('/#/registration');await expect(page.locator('.worker-login-card')).toBeVisible();await page.getByLabel('Username / ASHA ID',{exact:true}).fill('ASHA-001');await page.getByLabel('Password',{exact:true}).fill('CareAccess!2026');await page.getByRole('checkbox',{name:'Remember Me',exact:true}).check();await page.getByRole('button',{name:'Sign in as asha worker',exact:true}).click();await expect(page).toHaveURL(/#\/registration$/);expect(await page.evaluate(()=>localStorage.getItem('manyam-worker-login-name'))).toBe('ASHA-001');expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('CareAccess!2026');
-  await page.goto('/#/settings');await page.locator('.page').getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByLabel('Username / ASHA ID',{exact:true})).toHaveValue('ASHA-001');await expect(page.getByLabel('Password',{exact:true})).toHaveValue('');await page.getByRole('checkbox',{name:'Remember Me',exact:true}).uncheck();await page.reload();await expect(page.getByLabel('Username / ASHA ID',{exact:true})).toHaveValue('');
+test('worker login ignores previously remembered demo identities', async ({ page }) => {
+  const calls = await mockSupabase(page);
+  await page.addInitScript(() => localStorage.setItem('manyam-worker-login-name', 'ASHA-001'));
+  await page.goto('/#/login/asha');
+  await expect(page.getByLabel('Worker email')).toBeEmpty();
+  await expect(page.getByLabel('Password', { exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Sign in as asha worker', exact: true })).toBeEnabled();
+  expect(calls.signIn).toBe(0);
 });
 
-test('worker login rejects wrong details and provides password visibility controls',async({page})=>{
-  await page.goto('/#/login/asha');await page.getByLabel('Username / ASHA ID',{exact:true}).fill('ASHA-001');await page.getByLabel('Password',{exact:true}).fill('WrongPassword');await page.getByRole('button',{name:'Sign in as asha worker',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Check your worker email or ASHA ID and password');await page.getByRole('button',{name:'Show password',exact:true}).click();await expect(page.getByLabel('Password',{exact:true})).toHaveAttribute('type','text');await page.getByRole('button',{name:'Hide password',exact:true}).click();await expect(page.getByLabel('Password',{exact:true})).toHaveAttribute('type','password');await page.getByRole('button',{name:'Fill login details',exact:true}).click();await expect(page.getByRole('alert')).toHaveCount(0);await page.getByRole('button',{name:'Sign in as asha worker',exact:true}).click();await expect(page.getByRole('heading',{name:'Welcome to your asha worker workspace.',exact:true})).toBeVisible();
-});
-
-test('biometric and recovery guidance never claim a successful login or reset',async({page})=>{
-  await page.goto('/#/login/asha');await expect(page.getByRole('link',{name:'Home',exact:true})).toHaveAttribute('href','#/');await page.getByRole('button',{name:'Login with Biometric',exact:true}).click();await expect(page.getByRole('dialog',{name:'Biometric sign-in',exact:true})).toContainText('not configured');expect(await page.evaluate(()=>sessionStorage.getItem('manyam-demo-session'))).toBeNull();await page.getByRole('button',{name:'Close',exact:true}).click();await page.getByRole('button',{name:'Forgot Password?',exact:true}).click();await expect(page.getByRole('dialog',{name:'Password assistance',exact:true})).toContainText('Password recovery is not connected');await page.getByRole('dialog').getByRole('button',{name:'Fill login details',exact:true}).click();await expect(page.getByLabel('Username / ASHA ID',{exact:true})).toHaveValue('asha@manyam.example');await expect(page.getByRole('dialog')).toHaveCount(0);
+test('worker assistance directs staff to their system administrator', async ({ page }) => {
+  await page.goto('/#/login/asha');
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '#/');
+  await page.getByRole('button', { name: 'Login with Biometric' }).click();
+  await expect(page.getByRole('dialog', { name: 'Biometric sign-in' })).toContainText('Contact your system administrator');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Forgot Password?' }).click();
+  await expect(page.getByRole('dialog', { name: 'Password assistance' })).toContainText('Contact your system administrator');
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Fill login details' })).toHaveCount(0);
 });

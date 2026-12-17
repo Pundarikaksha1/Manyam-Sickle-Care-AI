@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarDays, MapPin, Plus, ShieldCheck, UserRoundCheck, Users } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { roles } from './auth';
+import { roles, useAuth } from './auth';
 import { sampleCamps, trend } from './data';
 import { useI18n } from './i18n';
 import { lifeVillages } from './community/lifemap-data';
@@ -11,14 +12,14 @@ import './admin-workspace.css';
 
 const AdminContext = createContext(null);
 const sampleAssignments = [
-  ['asha', 'workerId', 'Araku'],
-  ['lab', 'labId', 'Paderu'],
-  ['doctor', 'doctorId', 'Hukumpeta'],
-  ['phc', 'phcId', 'Dumbriguda'],
+  ['asha', 'ASHA-001', 'Araku'],
+  ['lab', 'LAB-001', 'Paderu'],
+  ['doctor', 'DOC-001', 'Hukumpeta'],
+  ['phc', 'PHC-001', 'Dumbriguda'],
 ];
-const sampleStaff = sampleAssignments.map(([roleId, idKey, village]) => {
-  const account = roles.find(role => role.id === roleId);
-  return { id: account[idKey], name: account.person, role: account.name, village, status: 'Active' };
+const sampleStaff = sampleAssignments.map(([roleId, id, village]) => {
+  const role = roles.find(role => role.id === roleId);
+  return { id, name: role.person, role: role.name, village, status: 'Active' };
 });
 
 export function AdminProvider({ children }) {
@@ -143,7 +144,7 @@ function StaffManagement() {
     <WorkspaceHeader title="Staff Management" description="Review healthcare staff and manage their sample assignments." />
     <section className="admin-card">
       <h2>{tr('Healthcare staff directory')}</h2>
-      <p>{tr('Roster edits apply to this session. Login permissions are managed by the existing demo accounts.')}</p>
+      <p>{tr('Edits apply to the sample roster for this session. Supabase manages sign-in permissions.')}</p>
       <AdminTable title="Healthcare staff directory" columns={['Staff ID', 'Name', 'Role', 'Assigned location', 'Account status', 'Actions']}
         rows={staff.map(item => ({ id: item.id, cells: [
           item.id, tr(item.name), tr(item.role), tr(item.village),
@@ -275,6 +276,106 @@ function Reports({ villages }) {
   </>;
 }
 
+function SecurityGovernance() {
+  const { tr } = useI18n();
+  const { session } = useAuth();
+  const token = session?.token || '';
+  const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
+  const [tab, setTab] = useState('models');
+  const [models, setModels] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [msg, setMsg] = useState('');
+
+  async function loadAll() {
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    try {
+      const [mRes, uRes, lRes] = await Promise.all([
+        fetch(`${base}/api/v1/models/versions`, { headers }),
+        fetch(`${base}/api/v1/admin/users`, { headers }),
+        fetch(`${base}/api/v1/admin/audit-logs?limit=25`, { headers }),
+      ]);
+      if (mRes.ok) setModels((await mRes.json()).versions || []);
+      if (uRes.ok) setUsers((await uRes.json()).users || []);
+      if (lRes.ok) setLogs((await lRes.json()).logs || []);
+    } catch {
+      setMsg('Governance backend unreachable.');
+    }
+  }
+
+  useEffect(() => { loadAll(); }, [token]);
+
+  async function changeModelStatus(versionId, action) {
+    setMsg('');
+    const resp = await fetch(`${base}/api/v1/models/versions/${encodeURIComponent(versionId)}/${action}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await resp.json().catch(() => ({}));
+    setMsg(resp.ok ? `Model ${versionId} ${action}ed.` : (data.detail || 'Action failed.'));
+    await loadAll();
+  }
+
+  async function updateRole(userId, newRole) {
+    setMsg('');
+    const resp = await fetch(`${base}/api/v1/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ role: newRole }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    setMsg(resp.ok ? `Updated role for ${userId} to ${newRole}.` : (data.detail || 'Role update failed.'));
+    await loadAll();
+  }
+
+  if (!token) return null;
+
+  return <section className="admin-card" aria-label={tr('RBAC, Audit Logs & Model Registry')}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+      <h2 style={{ margin: 0 }}>{tr('Security, Audit Logs & Model Registry')}</h2>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <Link className="admin-primary" to="/analytics">{tr('Research Analytics')}</Link>
+        <button type="button" className="admin-primary" onClick={() => setTab('models')}>{tr('Model Versions')} ({models.length})</button>
+        <button type="button" className="admin-primary" onClick={() => setTab('users')}>{tr('Users & Roles')} ({users.length})</button>
+        <button type="button" className="admin-primary" onClick={() => setTab('audit')}>{tr('Audit Logs')} ({logs.length})</button>
+      </div>
+    </div>
+    {msg && <p role="status">{msg}</p>}
+    {tab === 'models' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Version ID</th><th>Model</th><th>SHA-256</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      {models.map(m => <tr key={m.version_id}>
+        <td><code>{m.version_id}</code></td>
+        <td>{m.model_name}<br /><small>{m.validation_status}</small></td>
+        <td><code>{m.sha256.slice(0, 12)}</code></td>
+        <td><strong>{m.deployment_status}</strong></td>
+        <td>
+          {m.deployment_status !== 'active' ? <button type="button" onClick={() => changeModelStatus(m.version_id, 'deploy')}>Deploy</button> : <button type="button" onClick={() => changeModelStatus(m.version_id, 'rollback')}>Keep Active</button>}
+        </td>
+      </tr>)}
+    </tbody></table></div>}
+    {tab === 'users' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>User ID</th><th>Username</th><th>Full Name</th><th>Role</th></tr></thead><tbody>
+      {users.map(u => <tr key={u.user_id}>
+        <td><code>{u.user_id}</code></td>
+        <td>{u.username}</td>
+        <td>{u.full_name}</td>
+        <td><select value={u.role} aria-label={`Role for ${u.username}`} onChange={e => updateRole(u.user_id, e.target.value)}>
+          <option value="admin">admin</option><option value="doctor">doctor</option><option value="lab">lab</option><option value="asha">asha</option><option value="phc">phc</option>
+        </select></td>
+      </tr>)}
+    </tbody></table></div>}
+    {tab === 'audit' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Timestamp (UTC)</th><th>User / Role</th><th>Action</th><th>Result</th><th>Target</th></tr></thead><tbody>
+      {logs.map(l => <tr key={l.audit_id}>
+        <td><small>{l.timestamp_utc.slice(0, 19).replace('T', ' ')}</small></td>
+        <td>{l.user_role || 'anonymous'}</td>
+        <td><code>{l.action}</code></td>
+        <td><strong>{l.result}</strong></td>
+        <td><small>{l.target_id || '-'}</small></td>
+      </tr>)}
+    </tbody></table></div>}
+  </section>;
+}
+
 export default function AdminWorkspace({ view = 'dashboard' }) {
   const store = useCommunity();
   const villages = programmeVillages(store.list('villageUpdates'));
@@ -288,7 +389,7 @@ export default function AdminWorkspace({ view = 'dashboard' }) {
     </>; break;
     case 'camps': page = <Camps camps={camps} />; break;
     case 'reports': page = <Reports villages={villages} />; break;
-    default: page = <Overview villages={villages} campCount={camps.length} />;
+    default: page = <><Overview villages={villages} campCount={camps.length} /><SecurityGovernance /></>;
   }
   return <div className="admin-page">{page}</div>;
 }

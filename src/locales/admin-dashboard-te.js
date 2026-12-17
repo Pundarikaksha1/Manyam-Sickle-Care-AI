@@ -11,7 +11,7 @@ export const adminDashboardTe = {
   'Completed screenings by month in the sample history.': 'నమూనా రికార్డుల ప్రకారం నెలవారీగా పూర్తయిన స్క్రీనింగ్‌లు.',
   'Review healthcare staff and manage their sample assignments.': 'ఆరోగ్య సిబ్బంది వివరాలు చూసి, వారి నమూనా కేటాయింపులను నిర్వహించండి.',
   'Healthcare staff directory': 'ఆరోగ్య సిబ్బంది జాబితా',
-  'Roster edits apply to this session. Login permissions are managed by the existing demo accounts.': 'జాబితా మార్పులు ఈ సెషన్‌కు మాత్రమే వర్తిస్తాయి. లాగిన్ అనుమతులు ప్రస్తుత నమూనా ఖాతాల ద్వారానే నిర్వహించబడతాయి.',
+  'Edits apply to the sample roster for this session. Supabase manages sign-in permissions.': 'మార్పులు ఈ సెషన్‌లోని నమూనా సిబ్బంది జాబితాకు మాత్రమే వర్తిస్తాయి. ప్రవేశ అనుమతులను Supabase నిర్వహిస్తుంది.',
   'Staff ID': 'సిబ్బంది గుర్తింపు',
   'Assigned location': 'కేటాయించిన ప్రదేశం',
   'Account status': 'ఖాతా స్థితి',

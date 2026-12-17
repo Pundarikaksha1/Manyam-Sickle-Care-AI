@@ -1,11 +1,10 @@
 import React,{useState} from 'react';
-import {ArrowRight,ChevronDown,Droplet,Eye,EyeOff,FilePlus2,Fingerprint,Headset,LockKeyhole,ShieldCheck,TestTubes,UserRound} from 'lucide-react';
+import {ArrowRight,ChevronDown,Droplet,FilePlus2,Fingerprint,Headset,ShieldCheck,TestTubes} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
-import {PortalBrand,PortalHelpModal,PortalRoleLinks,readRememberedIdentity,saveRememberedIdentity} from './PortalLoginShared';
+import {PortalBrand,PortalHelpModal,PortalRoleLinks} from './PortalLoginShared';
+import { StaffCredentials, StaffLoginFeedback } from './StaffLogin';
 import './lab-login.css';
 
-export const LAB_REMEMBER_KEY='manyam-lab-login-name';
-export function rememberedLabIdentity(){return readRememberedIdentity(LAB_REMEMBER_KEY)}
 
 function LabEmblem(){
   return <svg className="lab-microscope-emblem" viewBox="0 0 180 120" aria-hidden="true">
@@ -35,13 +34,9 @@ function LabEmblem(){
   </svg>;
 }
 
-export default function LabLogin({role,roles,identity,password,visible,error,onIdentity,onPassword,onVisible,onSubmit,onFill}){
-  const{tr}=useI18n();
-  const[remember,setRemember]=useState(()=>Boolean(rememberedLabIdentity())),[help,setHelp]=useState(null);
-  const submit=event=>{
-    const success=onSubmit(event);
-    if(success)saveRememberedIdentity(LAB_REMEMBER_KEY,identity,remember);
-  };
+export default function LabLogin({ role, roles, form }) {
+  const { tr } = useI18n();
+  const [help, setHelp] = useState(null);
   const features=[
     [TestTubes,'Sample','Management'],
     [Droplet,'CBC','Analysis'],
@@ -134,44 +129,23 @@ export default function LabLogin({role,roles,identity,password,visible,error,onI
         <h1 aria-label={tr(role.name)+tr(' login')}>{tr('Laboratory Technician Portal')}</h1>
         <p className="lab-login-subtitle"><span/>{tr('Secure access to laboratory services')}<span/></p>
 
-        <form onSubmit={submit} className="lab-login-form">
-          <label className="lab-input">
-            <span className="lab-sr-only">{tr('Technician ID / Email')}</span>
-            <UserRound size={21}/>
-            <input name="identity" type="text" autoComplete="username" placeholder={tr('Technician ID / Email')} value={identity} required onChange={event=>onIdentity(event.target.value)}/>
-          </label>
-
-          <label className="lab-input lab-password">
-            <span className="lab-sr-only">{tr('Password')}</span>
-            <LockKeyhole size={20}/>
-            <input name="password" autoComplete="current-password" type={visible?'text':'password'} placeholder={tr('Password')} value={password} required onChange={event=>onPassword(event.target.value)}/>
-            <button type="button" onClick={onVisible} aria-label={tr(visible?'Hide password':'Show password')}>
-              {visible?<Eye size={19}/>:<EyeOff size={19}/>}
-            </button>
-          </label>
-
+        <form onSubmit={form.submit} className="lab-login-form">
+          <StaffCredentials form={form} prefix="lab" emailLabel="Laboratory username"/>
           <div className="lab-form-options">
             <label>
-              <input type="checkbox" checked={remember} onChange={event=>{setRemember(event.target.checked);if(!event.target.checked)saveRememberedIdentity(LAB_REMEMBER_KEY,'',false)}}/>
-              {tr('Remember me')}
+              <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
+              {tr('Remember email')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot password?')}</button>
           </div>
 
-          {error&&<p className="login-error" role="alert">{tr(error)}</p>}
+          <StaffLoginFeedback form={form}/>
 
-          <button className="login-submit lab-submit" type="submit" aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
+          <button className="login-submit lab-submit" type="submit" disabled={form.disabled} aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
             <span className="lab-submit-icon" aria-hidden="true"><ArrowRight size={17}/></span>
-            <span>{tr('Secure Sign In')}</span>
+            <span role="status">{tr(form.loading?form.progress:'Secure Sign In')}</span>
           </button>
         </form>
-
-        <div className="lab-or"><span/>{tr('or')}<span/></div>
-
-        <button type="button" className="lab-passkey" onClick={()=>setHelp('passkey')}>
-          <Fingerprint size={21}/>
-          {tr('Sign in with Passkey')}
-        </button>
 
         <button type="button" className="lab-support" onClick={()=>setHelp('support')}>
           <Headset size={17}/>
@@ -179,22 +153,10 @@ export default function LabLogin({role,roles,identity,password,visible,error,onI
         </button>
       </section>
 
-      <PortalRoleLinks role={role} roles={roles} onFill={onFill} className="lab-portal-links"/>
+      <PortalRoleLinks role={role} roles={roles} className="lab-portal-links"/>
     </main>
 
-    <PortalHelpModal
-      help={help}
-      onClose={()=>setHelp(null)}
-      onFill={onFill}
-      idLabel="Technician ID"
-      idValue={role.labId}
-      emailLabel="Laboratory email"
-      emailValue={role.identity}
-      passwordValue={role.passwordHint}
-      passkeyMessage="Passkey sign-in is not configured for this workspace. Use your laboratory email or Technician ID and password."
-      passwordMessage="Password recovery is not connected. Use the workspace account below or contact your laboratory supervisor."
-      supportMessage="Use these workspace credentials to sign in. For access changes, contact your laboratory supervisor."
-      rememberNote="Remember me stores only your username on this device, never your password."
-    />
+    <PortalHelpModal help={help} onClose={() => setHelp(null)}/>
   </div>;
 }
+

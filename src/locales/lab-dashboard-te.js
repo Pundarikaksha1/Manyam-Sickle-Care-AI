@@ -1,4 +1,10 @@
 export const labDashboardTe = {
+  'Run research analysis': 'పరిశోధన విశ్లేషణను అమలు చేయండి',
+  'Running research analysis…': 'పరిశోధన విశ్లేషణ నడుస్తోంది…',
+  'Experimental research model output': 'ప్రయోగాత్మక పరిశోధన నమూనా ఫలితం',
+  'Research model findings': 'పరిశోధన నమూనా ఫలితాలు',
+  'Upload approved research image': 'ఆమోదించిన పరిశోధన చిత్రాన్ని అప్‌లోడ్ చేయండి',
+  'JPEG or PNG · up to 10 MB · approved images only': 'JPEG లేదా PNG · 10 MB వరకు · ఆమోదించిన చిత్రాలు మాత్రమే',
   'Dashboard': 'డ్యాష్‌బోర్డ్',
   'Blood Samples': 'రక్త నమూనాలు',
   'AI Analysis': 'AI విశ్లేషణ',

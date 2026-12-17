@@ -1,4 +1,4 @@
-const CACHE='manyam-community-v7';
+const CACHE='manyam-community-v10';
 const STATIC_FILES=/*__PRECACHE__*/['/','/manifest.webmanifest','/brand/manyam-emblem.webp'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(STATIC_FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});

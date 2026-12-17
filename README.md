@@ -1,4 +1,4 @@
-# Manyam SickleCare AI
+﻿# Manyam SickleCare AI
 
 React + Vite prototype for community screening and care coordination, with a private server endpoint for optional Gemini draft writing.
 
@@ -12,24 +12,11 @@ Illustrations use lightweight CSS and SVG. The Leaflet map uses a schematic offl
 
 English and Telugu are available through the language selector on the landing page, role logins and workspace, including mobile. The selection persists on this device. Shared translations live in `src/locales/te.js` and `src/locales/community-te.js` and use the locale context in `src/i18n.jsx`. Form values, patient IDs and credentials remain stable when language changes. Telugu fonts and community-module prerecorded instructions are bundled locally. Older education speech features use installed device voices and show an explicit message when unavailable. Names, IDs, email addresses and clinical abbreviations remain unchanged.
 
-## Role logins
+## Staff sign-in
 
-Open `/#/login` to go directly to the ASHA worker split-screen login. Use the role switcher on the login form to open another role's login; there is no intermediate role-selection page. Each role has a separate login page, tailored dashboard and navigation. The sample password for all accounts is `CareAccess!2026`. Each login page has a **Fill login details** button.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` and in the frontend build environment. Open `/#/login`, select the staff role, and enter the complete email and password registered with Supabase Auth. Each Auth user must have a `profiles` row whose `id` matches the Auth UUID, with the corresponding `admin`, `asha`, `lab`, `doctor` or `phc` role and `is_active = true`. The existing Admin account and `ADM-001` profile remain in place. Create separate Auth users for staff who need separate roles.
 
-The ASHA worker login follows the supplied village-health reference: an illustrative rural health-worker photograph, teal community-care panel, curved accents and a white login card. It accepts the worker email or `ASHA-001` with the existing sample password. **Remember Me** stores only the username on this device; passwords and authentication sessions are not persisted by that checkbox. The biometric, password-assistance and support controls display clear guidance; no biometric authentication, password reset or outgoing support request is performed. Source: `src/WorkerLogin.jsx`, `src/worker-login.css`; artwork: `public/login/asha-village.webp`.
-
-The other role logins retain equal desktop split panels: a dark role-specific preview on the left and a focused form on the right. Doctors see a care-record preview, laboratory technicians a simulated cell view, patients an appointment card, and administrators programme charts. The role switcher opens the corresponding page and clears entered credentials, except that the ASHA username can be restored when explicitly remembered. On mobile the panels stack vertically. English and Telugu layouts are supported throughout; previews use synthetic data.
-
-| Role | Login page | Sample identity | Available tools |
-| --- | --- | --- | --- |
-| ASHA worker | `/#/login/asha` | `asha@manyam.example` or `ASHA-001` | Registration, screening, monitoring, village map and camps |
-| Doctor | `/#/login/doctor` | `doctor@manyam.example` | Screening, analysis, reports, monitoring and village map |
-| Laboratory technician | `/#/login/lab` | `lab@manyam.example` | Analysis studio and laboratory reports |
-| Patient | `/#/login/patient` | `MS-2041` | Personal report and care overview |
-| Administrator | `/#/login/admin` | `admin@manyam.example` | Programme oversight and sample modules except patient registration |
-
-Workspace Patient Registration is exclusive to ASHA workers. Its dashboard action, sidebar entry and related workspace links are hidden for other roles, and direct visits to `/#/registration` show an access message. The separate public kiosk sample retains its assisted registration workflow.
-
+The application uses regular Supabase email/password sign-in for every role. It verifies the profile and role before opening protected pages. **Remember email** saves only the email as a form preference. **Sign out** ends the local Supabase session. Workspace reports and patient workflows remain synthetic.
 ## Patient registration
 
 Both the ASHA workspace and assisted kiosk registration offer **Aadhaar scan** and **Manual entry**. Workspace registration remains exclusive to ASHA workers. Manual entry requires a patient name, date of birth or whole-number reported age (0–120), gender and village. Mobile number, mandal, district, state, PIN code and address are optional; supplied mobile numbers and PIN codes are validated. Age-only entries do not invent a birth date or birth year. The medical-history and review/consent steps are shared by both methods. Manually entered records explicitly retain an unverified `manual-entry` identity source.
@@ -48,11 +35,9 @@ The production service worker also precaches the OCR runtime/model and sample ca
 
 OCR runtime: [Tesseract.js](https://github.com/naptha/tesseract.js), Tesseract.js Core 7.0.0; English fast model downloaded from `https://tessdata.projectnaptha.com/4.0.0_fast/eng.traineddata.gz`. Bundled license notices are in `public/ocr/`. `public/registration/demo-card.svg` is a code-generated synthetic test document, labelled as not a government document, with an invalid all-zero example ID inside its test QR; it is never presented as an Aadhaar identity.
 
-All roles can access education, genetics, emergency information and their session settings. Education, genetics and emergency information are also accessible without signing in. Workspace URLs require a sample session, and unavailable pages show an access message. Sessions survive a reload in the same tab, expire after the selected duration and clear on sign-out. Patient views receive only the matching synthetic record.
+Education, genetics and emergency information are publicly accessible. Protected workspace URLs require a verified administrator profile and follow the administrator's route permissions.
 
-These are browser-only sample checks. Credentials and synthetic data are included in the frontend bundle, and session storage can be edited by the user. This is not a security boundary for real patient data. Production use requires server authentication and authorization on every data request. No passwords are saved in browser storage.
-
-Browser checks use local Chrome. Run `npm run dev` on port 5173, then `npm run build` and `npm run preview` on port 4173 in separate terminals. Run `npx playwright test` for the existing workflows, new modules, Telugu/mobile layouts and production offline tests.
+Browser checks use local Chrome. With `npm run dev` running on port 5173, use `npx playwright test tests/auth.spec.js tests/admin-dashboard.spec.js tests/worker-login.spec.js` for the pilot. The browser tests intercept Supabase requests with synthetic responses. Older workflow specs that seed a browser demo session target the previous rollout.
 
 ## Blood report review
 

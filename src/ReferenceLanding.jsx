@@ -110,9 +110,16 @@ export default function ReferenceLanding({children}){
       fetchAbortRef.current?.abort();
       fetchAbortRef.current=null;
       clearSync();
-      if(gainRef.current){try{gainRef.current.gain.value=0;gainRef.current.disconnect()}catch{}gainRef.current=null}
-      if(sourceRef.current){try{sourceRef.current.stop()}catch{}try{sourceRef.current.disconnect()}catch{}sourceRef.current=null}
-      if(audioCtxRef.current){audioCtxRef.current.close().catch(()=>{});audioCtxRef.current=null}
+      const prev=window.__manyamHeartbeat;
+      if(prev){
+        if(prev.gain){try{prev.gain.gain.value=0;prev.gain.disconnect()}catch{}}
+        if(prev.src){try{prev.src.stop(0)}catch{}try{prev.src.disconnect()}catch{}}
+        if(prev.ctx){try{prev.ctx.suspend().catch(()=>{})}catch{}try{prev.ctx.close().catch(()=>{})}catch{}}
+        window.__manyamHeartbeat=null;
+      }
+      if(gainRef.current){try{gainRef.current.gain.setValueAtTime(0,audioCtxRef.current?.currentTime||0);gainRef.current.gain.value=0;gainRef.current.disconnect()}catch{}gainRef.current=null}
+      if(sourceRef.current){try{sourceRef.current.stop(0)}catch{}try{sourceRef.current.disconnect()}catch{}sourceRef.current=null}
+      if(audioCtxRef.current){const c=audioCtxRef.current;audioCtxRef.current=null;try{c.suspend().catch(()=>{})}catch{}try{c.close().catch(()=>{})}catch{}}
     };
     if(!isHome){
       stopAudio();
@@ -148,16 +155,17 @@ export default function ReferenceLanding({children}){
       if(!AudioCtx)return;
       startingRef.current=true;
       try{
-        if(!audioCtxRef.current)audioCtxRef.current=new AudioCtx();
+        if(!audioCtxRef.current||audioCtxRef.current.state==='closed')audioCtxRef.current=new AudioCtx();
         const ctx=audioCtxRef.current;
-        if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
+        const resumePromise=ctx.state==='suspended'?ctx.resume().catch(()=>{}):Promise.resolve();
+        await resumePromise;
         if(unmountedRef.current||mutedRef.current||!isHomeHash()){stopAudio();return}
         if(ctx.state!=='running'){setSoundState('waiting');return}
         if(!audioBufRef.current){
           const ac=new AbortController();
           fetchAbortRef.current=ac;
           const res=await fetch('/audio/heartbeat.mp3',{signal:ac.signal});
-          if(!res.ok)return;
+          if(!res.ok){setSoundState('muted');return}
           const arr=await res.arrayBuffer();
           if(unmountedRef.current||mutedRef.current||!isHomeHash()){stopAudio();return}
           audioBufRef.current=await ctx.decodeAudioData(arr);
@@ -176,6 +184,7 @@ export default function ReferenceLanding({children}){
         src.start(when,LOOP_START);
         sourceRef.current=src;
         gainRef.current=gain;
+        window.__manyamHeartbeat={ctx,src,gain};
         startTimeRef.current=when;
         setSoundState('playing');
         rafRef.current=requestAnimationFrame(tick);
@@ -186,7 +195,7 @@ export default function ReferenceLanding({children}){
     startAudioRef.current={startAudio,stopAudio};
     const unlock=event=>{
       if(mutedRef.current||sourceRef.current||!isHomeHash())return;
-      if(event?.target?.closest?.('a[href]'))return;
+      if(event?.target?.closest?.('a[href], .launch-sound-toggle'))return;
       startAudio();
     };
     const onHashChange=()=>{if(!isHomeHash())stopAudio()};
@@ -203,8 +212,9 @@ export default function ReferenceLanding({children}){
       stopAudio();
     };
   },[isHome]);
-  const toggleSound=async()=>{
-    if(soundState==='playing'){
+  const toggleSound=async e=>{
+    e?.stopPropagation?.();
+    if(soundState==='playing'||sourceRef.current||startingRef.current){
       mutedRef.current=true;
       startAudioRef.current?.stopAudio();
       setSoundState('muted');

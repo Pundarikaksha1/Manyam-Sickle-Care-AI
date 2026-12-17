@@ -1,0 +1,87 @@
+{
+  "best_model_name": "MobileNetV2_Transfer_Learning",
+  "brier_score": 0.1535,
+  "uncertain_predictions_0.35_to_0.65": 23,
+  "false_positives_count": 0,
+  "false_positives_files": [],
+  "false_negatives_count": 23,
+  "false_negatives_files": [
+    "384.jpg",
+    "56.jpg",
+    "399.jpg",
+    "292.jpg",
+    "132.jpg",
+    "156.jpg",
+    "79.jpg",
+    "20.jpg",
+    "109.jpg",
+    "284.jpg",
+    "107.jpg",
+    "45.jpg",
+    "152.jpg",
+    "102.jpg",
+    "142.jpg",
+    "390.jpg",
+    "414.jpg",
+    "65.jpg",
+    "61.jpg",
+    "77.jpg",
+    "146.jpg",
+    "208.jpg",
+    "51.jpg"
+  ],
+  "val_tuned_test_metrics": {
+    "threshold": 0.15,
+    "tp": 60,
+    "tn": 18,
+    "fp": 3,
+    "fn": 4,
+    "accuracy": 0.9176,
+    "precision": 0.9524,
+    "recall": 0.9375,
+    "specificity": 0.8571,
+    "f1": 0.9449
+  },
+  "generalization_20_image_stress_test": {
+    "original": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.3374
+    },
+    "low_res_320x240": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.3424
+    },
+    "high_res_1280x960": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.337
+    },
+    "dark_0.85x": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.3426
+    },
+    "bright_1.15x": {
+      "accuracy": 0.9,
+      "recall": 0.8,
+      "mean_prob": 0.3469
+    },
+    "low_contrast_0.85x": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.337
+    },
+    "high_contrast_1.20x": {
+      "accuracy": 0.85,
+      "recall": 0.7,
+      "mean_prob": 0.3238
+    },
+    "horizontal_flip": {
+      "accuracy": 0.8,
+      "recall": 0.6,
+      "mean_prob": 0.3105
+    }
+  }
+}

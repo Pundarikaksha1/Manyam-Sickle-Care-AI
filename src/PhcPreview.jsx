@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { CalendarDays, ClipboardList, LayoutDashboard, MapPin, Menu, Plus, ShieldCheck, Users } from 'lucide-react';
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import Brand from './Brand';
 import { CField, Modal } from './community/shared';
 import { facilities, lifeVillages } from './community/lifemap-data';
@@ -90,6 +90,13 @@ function Overview({ referrals, camps, today }) {
   const { tr, locale } = useI18n();
   const format = new Intl.NumberFormat(locale);
   const percent = new Intl.NumberFormat(locale, { style: 'percent' });
+  const pendingByVillage = referrals
+    .filter(r => r.status === 'Pending referral')
+    .reduce((acc, r) => {
+      acc[r.village] = (acc[r.village] || 0) + 1;
+      return acc;
+    }, {});
+  const clusterAlerts = Object.entries(pendingByVillage).sort((a, b) => b[1] - a[1]);
   const stats = [
     [MapPin, 'Assigned villages', villages.length],
     [Users, 'Assigned ASHA workers', assignments.length],
@@ -98,6 +105,21 @@ function Overview({ referrals, camps, today }) {
   ];
   return <>
     <PageHeading title="PHC Medical Officer Dashboard" description="Coordinate village screenings, ASHA follow-ups, referrals and outreach camps." />
+    {clusterAlerts.length > 0 && (
+      <section className="phc-card" aria-label={tr('Village cluster alerts')} style={{ borderLeft: '4px solid #d97706', background: '#fffbeb', marginBottom: '16px' }}>
+        <h2 style={{ margin: '0 0 6px', color: '#92400e', fontSize: '1rem' }}>{tr('Village Referral & Screening Cluster Alerts')}</h2>
+        <p style={{ margin: '0 0 8px', color: '#78350f', fontSize: '0.86rem' }}>
+          {tr('Villages with pending referrals requiring PHC Medical Officer follow-up:')}
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          {clusterAlerts.map(([vName, cnt]) => (
+            <Link key={vName} to="/phc-referrals" style={{ padding: '5px 10px', borderRadius: '999px', background: '#ffffff', border: '1px solid #fcd34d', color: '#92400e', fontWeight: 700, fontSize: '0.82rem', textDecoration: 'none' }}>
+              {vName}: {cnt} {tr('pending')}
+            </Link>
+          ))}
+        </div>
+      </section>
+    )}
     <dl className="phc-stats">{stats.map(([Icon, label, count]) => <div key={label} className="phc-card phc-stat">
       <span className="phc-stat-icon"><Icon size={21} aria-hidden="true" /></span>
       <dt>{tr(label)}</dt><dd>{format.format(count)}</dd>

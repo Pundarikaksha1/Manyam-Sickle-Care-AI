@@ -1,12 +1,11 @@
 import React,{useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {ArrowRight,ChevronDown,ClipboardCheck,Eye,EyeOff,Fingerprint,Headset,Heart,HeartPulse,Home,LockKeyhole,Plus,UserRound,UsersRound} from 'lucide-react';
+import {ArrowRight,ChevronDown,ClipboardCheck,Fingerprint,Headset,Heart,HeartPulse,Home,Plus,UsersRound} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
 import {Modal} from './community/shared';
+import { StaffCredentials, StaffLoginFeedback } from './StaffLogin';
 import './doctor-login.css';
 
-export const DOCTOR_REMEMBER_KEY='manyam-doctor-login-name';
-export function rememberedDoctorIdentity(){try{return(localStorage.getItem(DOCTOR_REMEMBER_KEY)||'').slice(0,120)}catch{return''}}
 
 function DoctorBrand(){
   const{tr}=useI18n();
@@ -51,18 +50,9 @@ function DoctorBadgeIcon(){
   </svg>;
 }
 
-export default function DoctorLogin({role,roles,identity,password,visible,error,onIdentity,onPassword,onVisible,onSubmit,onFill}){
-  const{tr}=useI18n(),location=useLocation();
-  const[remember,setRemember]=useState(()=>Boolean(rememberedDoctorIdentity())),[help,setHelp]=useState(null);
-  const submit=event=>{
-    const success=onSubmit(event);
-    if(success){
-      try{
-        if(remember)localStorage.setItem(DOCTOR_REMEMBER_KEY,identity.trim());
-        else localStorage.removeItem(DOCTOR_REMEMBER_KEY);
-      }catch{/* Sign-in does not depend on persistent browser storage. */}
-    }
-  };
+export default function DoctorLogin({ role, roles, form }) {
+  const { tr } = useI18n(), location = useLocation();
+  const [help, setHelp] = useState(null);
   const features=[
     [UsersRound,'Patient Care Made Smarter'],
     [ClipboardCheck,'Digital Health Records'],
@@ -150,44 +140,23 @@ export default function DoctorLogin({role,roles,identity,password,visible,error,
           </div>
         </div>
 
-        <form onSubmit={submit} className="doctor-login-form">
-          <label className="doctor-input">
-            <span className="doctor-sr-only">{tr('Username / Doctor ID')}</span>
-            <UserRound size={21}/>
-            <input name="identity" type="text" autoComplete="username" placeholder={tr('Username / Doctor ID')} value={identity} required onChange={event=>onIdentity(event.target.value)}/>
-          </label>
-
-          <label className="doctor-input doctor-password">
-            <span className="doctor-sr-only">{tr('Password')}</span>
-            <LockKeyhole size={20}/>
-            <input name="password" autoComplete="current-password" type={visible?'text':'password'} placeholder={tr('Password')} value={password} required onChange={event=>onPassword(event.target.value)}/>
-            <button type="button" onClick={onVisible} aria-label={tr(visible?'Hide password':'Show password')}>
-              {visible?<Eye size={19}/>:<EyeOff size={19}/>}
-            </button>
-          </label>
-
+        <form onSubmit={form.submit} className="doctor-login-form">
+          <StaffCredentials form={form} prefix="doctor" emailLabel="Doctor username"/>
           <div className="doctor-form-options">
             <label>
-              <input type="checkbox" checked={remember} onChange={event=>{setRemember(event.target.checked);if(!event.target.checked)try{localStorage.removeItem(DOCTOR_REMEMBER_KEY)}catch{}}}/>
-              {tr('Remember Me')}
+              <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
+              {tr('Remember email')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot Password?')}</button>
           </div>
 
-          {error&&<p className="login-error" role="alert">{tr(error)}</p>}
+          <StaffLoginFeedback form={form}/>
 
-          <button className="login-submit doctor-submit" type="submit" aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
+          <button className="login-submit doctor-submit" type="submit" disabled={form.disabled} aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
             <span className="doctor-submit-icon" aria-hidden="true"><ArrowRight size={17}/></span>
-            <span>{tr('Login')}</span>
+            <span role="status">{tr(form.loading?form.progress:'Login')}</span>
           </button>
         </form>
-
-        <div className="doctor-or"><span/>{tr('or')}<span/></div>
-
-        <button type="button" className="doctor-biometric" onClick={()=>setHelp('biometric')}>
-          <Fingerprint size={21}/>
-          {tr('Login with Biometric')}
-        </button>
 
         <button type="button" className="doctor-support" onClick={()=>setHelp('support')}>
           <Headset size={17}/>
@@ -199,25 +168,15 @@ export default function DoctorLogin({role,roles,identity,password,visible,error,
         <nav className="login-role-switcher" aria-label={tr('Choose a different role')}>
           {roles.map(option=><Link key={option.id} to={'/login/'+option.id} state={location.state} className={role.id===option.id?'active':''} aria-current={role.id===option.id?'page':undefined} aria-label={tr(option.name)+' '+tr('login')} title={tr(option.name)}><option.icon size={15}/></Link>)}
         </nav>
-        <span/>
-        <button type="button" onClick={onFill}>{tr('Fill login details')}</button>
       </div>
     </main>
 
-    {help&&<Modal title={help==='biometric'?'Biometric sign-in':help==='password'?'Password assistance':'Login support'} onClose={()=>setHelp(null)}>
+    {help&&<Modal title={help==='password'?'Password assistance':'Login support'} onClose={()=>setHelp(null)}>
       <div className="doctor-help-content">
-        {help==='biometric'
-          ?<><Fingerprint size={38}/><p>{tr('Biometric sign-in is not configured for this workspace. Use your clinical email or Doctor ID and password.')}</p></>
-          :<><Headset size={34}/><p>{tr(help==='password'?'Password recovery is not connected. Use the workspace account below or contact your programme administrator.':'Use these workspace credentials to sign in. For access changes, contact your programme administrator.')}</p>
-            <dl>
-              <div><dt>{tr('Doctor ID')}</dt><dd>{role.doctorId}</dd></div>
-              <div><dt>{tr('Clinical email')}</dt><dd>{role.identity}</dd></div>
-              <div><dt>{tr('Password')}</dt><dd>{role.passwordHint}</dd></div>
-            </dl>
-            <button className="btn" onClick={()=>{onFill();setHelp(null)}}>{tr('Fill login details')}</button>
-          </>}
-        <p className="doctor-help-note">{tr('Remember Me stores only your username on this device, never your password.')}</p>
+        {<Headset size={34}/>}
+        <p>{tr('Contact your system administrator for password assistance or account access.')}</p>
       </div>
     </Modal>}
   </div>;
 }
+

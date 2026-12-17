@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+ai_package/
+research_test_images/
+test_reference/
+generated_reports/
+manyam_reports.db

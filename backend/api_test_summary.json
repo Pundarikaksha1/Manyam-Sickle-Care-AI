@@ -1,0 +1,19 @@
+{
+    "api_tests_passed": true,
+    "images_tested": 2,
+    "prediction_parity": true,
+    "results": [
+        {
+            "image": "106.jpg",
+            "detected_candidates": 131,
+            "prediction_parity": true
+        },
+        {
+            "image": "38.jpg",
+            "detected_candidates": 107,
+            "prediction_parity": true
+        }
+    ],
+    "clinical_validation": false,
+    "clinical_diagnosis": false
+}

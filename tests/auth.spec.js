@@ -1,9 +1,198 @@
-import {test,expect} from '@playwright/test';
-test('login opens directly and preserves the requested page through role switching',async({page})=>{await page.goto('/#/login');await expect(page).toHaveURL(/#\/login\/asha$/);await expect(page.locator('.login-hub,.role-grid')).toHaveCount(0);await expect(page.getByRole('heading',{name:'ASHA worker login',exact:true})).toBeVisible();await page.goto('/#/reports');await expect(page).toHaveURL(/#\/login\/asha$/);await page.locator('.login-role-switcher').getByRole('link',{name:'Doctor login',exact:true}).click();await page.getByRole('button',{name:'Fill login details'}).click();await page.getByRole('button',{name:'Sign in as doctor',exact:true}).click();await expect(page).toHaveURL(/#\/reports$/);await expect(page.getByRole('heading',{name:'Received reports'})).toBeVisible()});
-test('worker uses its reference layout, other roles retain equal panels, and switching clears credentials',async({page})=>{await page.setViewportSize({width:1440,height:1000});for(const role of ['asha','doctor','lab','phc','admin']){await page.goto('/#/login/'+role);await expect(page.locator('.role-login')).toHaveAttribute('data-role',role);await expect(page.locator('.login-role-switcher .active')).toHaveAttribute('href','#/login/'+role);const left=await page.locator('.login-story').boundingBox(),right=await page.locator('.login-form-side').boundingBox();expect(left.x).toBe(0);if(role==='asha'){await expect(page.locator('.worker-login-card')).toBeVisible();expect(right.x).toBeGreaterThan(720);expect(right.width).toBeLessThan(600)}else if(role==='doctor'){await expect(page.locator('.doctor-login-card')).toBeVisible();expect(right.x).toBeGreaterThan(720);expect(right.width).toBeLessThan(600)}else if(role==='admin'){await expect(page.locator('.admin-login-card')).toBeVisible();expect(right.x).toBeGreaterThan(720);expect(right.width).toBeLessThan(600)}else if(role==='lab'){await expect(page.locator('.lab-login-card')).toBeVisible();expect(right.x).toBeGreaterThan(720);expect(right.width).toBeLessThan(600)}else if(role==='phc'){await expect(page.locator('.phc-login-card')).toBeVisible();expect(right.x).toBeGreaterThan(720);expect(right.width).toBeLessThan(600)}else{expect(right.x).toBeCloseTo(left.width,0);expect(left.width).toBeCloseTo(720,0);expect(right.width).toBeCloseTo(720,0)}await expect(page.locator('.scene-'+role)).toBeVisible()}await page.goto('/#/login/doctor');await page.getByRole('button',{name:'Fill login details'}).click();await page.locator('.login-role-switcher').getByRole('link',{name:'PHC medical officer login',exact:true}).click();await expect(page.getByLabel('PHC ID / Email')).toHaveValue('');await expect(page.getByLabel('Password',{exact:true})).toHaveValue('');await expect(page.locator('.role-login')).toHaveAttribute('data-role','phc');await page.setViewportSize({width:390,height:844});for(const role of ['asha','doctor','lab','phc','admin']){await page.goto('/#/login/'+role);await expect(page.locator('.role-login')).toHaveAttribute('data-role',role);await expect(page.locator('body')).toHaveJSProperty('scrollWidth',390);const left=await page.locator('.login-story').boundingBox(),right=await page.locator('.login-form-side').boundingBox();expect(right.y).toBeGreaterThanOrEqual(left.y+left.height-1);await expect(page.locator('.login-submit')).toBeVisible()}});
-const roles=[['asha','ASHA worker','Patient records','AI Blood Cell Analysis'],['doctor','Doctor','Clinical Assessment','Medical Camps'],['lab','Laboratory technician','Reports','Patient Registration'],['phc','PHC medical officer','Screening Camps','Patient Registration'],['admin','Administrator','Screening Camps','Patient Monitoring']];
-for(const[id,name,allowed,denied]of roles)test(`${name} login, navigation and logout`,async({page})=>{await page.goto('/#/login/'+id);await expect(page.getByRole('heading',{name:name+' login',exact:true})).toBeVisible();await page.getByRole('button',{name:'Fill login details'}).click();await page.getByRole('button',{name:'Sign in as '+name.toLowerCase(),exact:true}).click();await expect(page).toHaveURL(/#\/dashboard$/);await expect(page.locator('.sidebar').getByRole('link',{name:allowed,exact:true})).toBeVisible();if(denied)await expect(page.locator('.sidebar').getByRole('link',{name:denied,exact:true})).toHaveCount(0);await page.reload();await expect(page.locator('.page h1')).toBeVisible();await page.goto('/#/settings');await expect(page.getByText('Active session',{exact:true})).toBeVisible();await expect(page.getByLabel('Sample role')).toHaveCount(0);await page.locator('.page').getByRole('button',{name:'Sign out',exact:true}).click();await expect(page).toHaveURL(/#\/login\/asha$/);await page.goto('/#/reports');await expect(page).toHaveURL(/#\/login\/asha$/)});
-test('wrong credentials, role mismatch and anonymous routes',async({page})=>{await page.goto('/#/analysis');await expect(page).toHaveURL(/#\/login\/asha$/);await page.goto('/#/login/doctor');await page.getByLabel('Username / Doctor ID').fill('asha@manyam.example');await page.getByLabel('Password',{exact:true}).fill('CareAccess!2026');await page.getByRole('button',{name:'Sign in as doctor',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Check your clinical email or Doctor ID and password');await page.getByRole('button',{name:'Show password'}).click();await expect(page.getByLabel('Password',{exact:true})).toHaveAttribute('type','text');await page.goto('/#/awareness');await expect(page.getByRole('heading',{name:'Knowledge is a form of care.'})).toBeVisible();await page.goto('/#/login/unknown');await expect(page).toHaveURL(/#\/login\/asha$/);await page.goto('/#/login/patient');await expect(page).toHaveURL(/#\/login\/asha$/)});
-test('PHC officer login, direct URL restrictions and removed patient login',async({page})=>{await page.goto('/#/login/phc');await page.getByLabel('PHC ID / Email').fill('PHC-001');await page.getByLabel('Password',{exact:true}).fill('CareAccess!2026');await page.getByRole('button',{name:'Sign in as phc medical officer',exact:true}).click();await expect(page).toHaveURL(/#\/dashboard$/);await expect(page.getByRole('heading',{name:'PHC Medical Officer Dashboard'})).toBeVisible();await page.goto('/#/monitoring');await expect(page.getByRole('heading',{name:'This page isn’t available to your role.'})).toBeVisible();await expect(page.getByText('Patient directory',{exact:true})).toHaveCount(0);await page.getByRole('link',{name:'Return to my dashboard'}).click();await expect(page.getByRole('heading',{name:'PHC Medical Officer Dashboard'})).toBeVisible()});
-test('expiry clears a restored session',async({page})=>{await page.addInitScript(()=>sessionStorage.setItem('manyam-demo-session',JSON.stringify({roleId:'doctor',expiresAt:Date.now()+2000})));await page.goto('/#/dashboard');await expect(page.getByRole('heading',{name:'Doctor dashboard'})).toBeVisible();await expect(page).toHaveURL(/#\/login\/asha$/,{timeout:6000});expect(await page.evaluate(()=>sessionStorage.getItem('manyam-demo-session'))).toBeNull()});
-test('login layouts on mobile and desktop',async({page})=>{await page.goto('/#/login');await expect(page.locator('.login-hub')).toHaveCount(0);await expect(page.locator('.role-login')).toHaveAttribute('data-role','asha');await expect(page.locator('.login-role-switcher a')).toHaveCount(5);await page.screenshot({path:'artifacts/direct-login.png',fullPage:true});await page.goto('/#/login/doctor');await page.screenshot({path:'artifacts/doctor-login.png',fullPage:true});await page.goto('/#/login/admin');await page.screenshot({path:'artifacts/admin-login.png',fullPage:true});await page.goto('/#/login/lab');await page.screenshot({path:'artifacts/lab-login.png',fullPage:true});await page.goto('/#/login/phc');await page.screenshot({path:'artifacts/phc-login.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.goto('/#/login/phc');await expect(page.locator('body')).toHaveJSProperty('scrollWidth',390);await page.getByRole('button',{name:'Fill login details'}).click();await page.getByRole('button',{name:'Sign in as phc medical officer',exact:true}).click();await expect(page.getByRole('heading',{name:'PHC Medical Officer Dashboard'})).toBeVisible();await page.screenshot({path:'artifacts/phc-mobile.png',fullPage:true})});
+import { expect, test } from '@playwright/test';
+import { adminProfile, mockSupabase, submitAdminLogin, submitStaffLogin, verifyStaffOtp } from './supabase-auth-fixture.js';
+
+test('Admin signs in, restores the verified profile and signs out', async ({ page }) => {
+  let finishProfileCheck;
+  const profileCheck = new Promise(resolve => { finishProfileCheck = resolve; });
+  const calls = await mockSupabase(page, { getProfile: () => profileCheck });
+
+  await page.goto('/#/dashboard');
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+  await expect(page.getByLabel('Administrator email')).toBeEmpty();
+  await expect(page.getByLabel('Password', { exact: true })).toBeEmpty();
+  await submitStaffLogin(page, { remember: true });
+  await expect(page.getByRole('status')).toHaveText(/Signing in/);
+  await expect(page.getByRole('button', { name: 'Sign in as administrator' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toHaveCount(0);
+  finishProfileCheck(adminProfile);
+  await expect(page.getByRole('dialog', { name: 'Verify your sign-in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toHaveCount(0);
+  await verifyStaffOtp(page);
+
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible();
+  await page.goto('/#/settings');
+  await expect(page.getByText('Pilot Admin', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Staff ID ADM-001/)).toBeVisible();
+  expect(calls.profiles).toBeGreaterThanOrEqual(1);
+  const profileReads = calls.profiles;
+  await page.reload();
+  await expect(page.getByText('Pilot Admin', { exact: true })).toBeVisible();
+  expect(calls.profiles).toBeGreaterThan(profileReads);
+
+  await page.locator('.page').getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+  await expect(page.getByLabel('Administrator email')).toHaveValue('staff@example.invalid');
+  await expect(page.getByLabel('Password', { exact: true })).toBeEmpty();
+  expect(calls.logout).toBe(1);
+  await page.goto('/#/staff-management');
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+});
+
+test('invalid password shows an error and can be retried for the requested route', async ({ page }) => {
+  const calls = await mockSupabase(page);
+  await page.goto('/#/staff-management?pilot=1');
+  await submitStaffLogin(page, { password: 'wrong-password' });
+  await expect(page.getByRole('alert')).toContainText('Check your staff email and password');
+  expect(calls.profiles).toBe(0);
+  await submitAdminLogin(page);
+  await expect(page).toHaveURL(/#\/staff-management\?pilot=1$/);
+  await expect(page.getByRole('table', { name: 'Healthcare staff directory' })).toBeVisible();
+});
+
+for (const [label, profile] of [
+  ['missing', null],
+  ['inactive', { ...adminProfile, is_active: false }],
+  ['non-Admin', { ...adminProfile, role: 'doctor' }],
+  ['mismatched ID', { ...adminProfile, id: 'different-user' }],
+]) {
+  test('rejects a ' + label + ' profile after password authentication', async ({ page }) => {
+    const calls = await mockSupabase(page, { getProfile: () => profile });
+    await page.goto('/#/login/admin');
+    await submitStaffLogin(page);
+    await expect(page.getByRole('alert')).toContainText('does not have an active profile for this role');
+    expect(calls.challenge).toBe(0);
+    await expect.poll(() => calls.logout).toBe(1);
+    await page.goto('/#/dashboard');
+    await expect(page).toHaveURL(/#\/login\/admin$/);
+  });
+}
+
+test('profile request failure and failed token revocation keep protected routes closed', async ({ page }) => {
+  let profileStatus = 403;
+  let logoutStatus = 204;
+  const calls = await mockSupabase(page, {
+    getProfileStatus: () => profileStatus,
+    getLogoutStatus: () => logoutStatus,
+  });
+  await page.goto('/#/login/admin');
+  await submitStaffLogin(page);
+  await expect(page.getByRole('alert')).toContainText('Could not verify your staff profile');
+  await expect(page.getByRole('button', { name: 'Sign in as administrator' })).toBeEnabled();
+  expect(calls.logout).toBe(1);
+  profileStatus = 200;
+  await submitAdminLogin(page);
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible();
+
+  logoutStatus = 500;
+  await page.locator('.sidebar').getByRole('link', { name: 'Sign out' }).click();
+  await expect(page.getByRole('alert')).toContainText('Supabase could not confirm session revocation');
+  await page.goto('/#/dashboard');
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+  await expect(page.getByRole('button', { name: 'Sign in as administrator' })).toBeEnabled();
+  await page.reload();
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+});
+
+test('reload checks permissions again and rejects a deactivated Admin', async ({ page }) => {
+  let profile = adminProfile;
+  await mockSupabase(page, { getProfile: () => profile });
+  await page.goto('/#/login/admin');
+  await submitAdminLogin(page);
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible();
+  profile = null;
+  await page.reload();
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+  await expect(page.getByRole('alert')).toContainText('does not have an active profile for this role');
+});
+
+test('old demo browser state cannot grant access and public routes remain public', async ({ page }) => {
+  const calls = await mockSupabase(page);
+  await page.addInitScript(() => sessionStorage.setItem('manyam-demo-session', JSON.stringify({
+    roleId: 'admin',
+    expiresAt: Date.now() + 3600000,
+  })));
+  for (const route of ['dashboard', 'reports', 'staff-management', 'village-monitoring', 'settings']) {
+    await page.goto('/#/' + route);
+    await expect(page).toHaveURL(/#\/login\/admin$/);
+  }
+  await page.goto('/#/awareness');
+  await expect(page.locator('.page h1')).toBeVisible();
+  await page.goto('/#/health-kiosk');
+  await page.getByRole('button', { name: 'Staff authentication' }).click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Go to staff sign-in' })).toBeVisible();
+  await expect(page.getByRole('dialog').locator('input')).toHaveCount(0);
+  expect(calls.signIn).toBe(0);
+  expect(calls.profiles).toBe(0);
+});
+
+test('all role layouts preserve their forms and mobile switcher', async ({ page }) => {
+  const calls = await mockSupabase(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const role of ['asha', 'doctor', 'lab', 'phc', 'admin']) {
+      await page.goto('/#/login/' + role);
+      const login = page.locator('.role-login');
+      await expect(login).toHaveAttribute('data-role', role);
+      await expect(login.locator('.scene-' + role)).toBeVisible();
+      await expect(login.locator('.login-role-switcher a')).toHaveCount(5);
+      await expect(login.getByText('Fill login details')).toHaveCount(0);
+      await expect(login.locator('.login-submit')).toBeEnabled();
+      if (width === 390) await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
+    }
+  }
+  await page.getByLabel('Language').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  await expect(page.locator('.admin-submit')).not.toHaveText('Secure Sign In');
+  expect(calls.signIn).toBe(0);
+});
+
+for (const role of ['asha', 'lab', 'doctor', 'phc']) {
+  test(role + ' signs in with its assigned profile and MFA requirement', async ({ page }) => {
+    const calls = await mockSupabase(page, { getProfile: () => ({ ...adminProfile, role }) });
+    await page.goto('/#/login/' + role);
+    await submitStaffLogin(page, { role });
+    const needsCode = ['doctor', 'phc'].includes(role);
+    if (needsCode) {
+      await expect(page.getByRole('dialog', { name: 'Verify your sign-in' })).toBeVisible();
+      await expect(page.locator('.workspace')).toHaveCount(0);
+      await page.goto('/#/dashboard');
+      await expect(page).toHaveURL(new RegExp('#/login/' + role + '$'));
+      await verifyStaffOtp(page, '123456');
+      await expect(page.getByRole('alert')).toContainText('Could not verify the code');
+      await expect(page.locator('.workspace')).toHaveCount(0);
+      await verifyStaffOtp(page);
+    }
+    await expect(page).toHaveURL(/#\/dashboard$/);
+    await expect(page.locator('.workspace')).toHaveClass(new RegExp(role + '-workspace'));
+    expect(calls.verify).toBe(needsCode ? 2 : 0);
+  });
+}
+
+test('first sign-in enrolls a Supabase TOTP factor and requires a valid code', async ({ page }) => {
+  const calls = await mockSupabase(page, { enrolled: false });
+  await page.goto('/#/login/admin');
+  await submitStaffLogin(page);
+  const dialog = page.getByRole('dialog', { name: 'Set up your authenticator' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Set up authenticator' }).click();
+  await expect(dialog.getByTitle('Authenticator setup QR code')).toBeVisible();
+  await expect(dialog.getByText('Setup key', { exact: true })).toBeVisible();
+  await expect(page.locator('.workspace')).toHaveCount(0);
+  await verifyStaffOtp(page);
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible();
+  expect(calls.enroll).toBe(1);
+  expect(calls.verify).toBe(1);
+});
+
+test('canceling the OTP step signs out the password-only session', async ({ page }) => {
+  const calls = await mockSupabase(page);
+  await page.goto('/#/login/admin');
+  await submitStaffLogin(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel sign-in' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Administrator email')).toBeEnabled();
+  await expect.poll(() => calls.logout).toBe(1);
+  await page.goto('/#/dashboard');
+  await expect(page).toHaveURL(/#\/login\/admin$/);
+  expect(calls.verify).toBe(0);
+});

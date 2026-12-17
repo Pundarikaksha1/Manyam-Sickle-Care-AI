@@ -1,12 +1,10 @@
 import React,{useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {ArrowRight,ChevronDown,Database,Eye,EyeOff,Fingerprint,Headset,LockKeyhole,Plus,Settings,ShieldCheck,UserRound,Users} from 'lucide-react';
+import {ArrowRight,ChevronDown,Database,Fingerprint,Headset,Plus,Settings,ShieldCheck,Users} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
 import {Modal} from './community/shared';
+import { StaffCredentials, StaffLoginFeedback } from './StaffLogin';
 import './admin-login.css';
-
-export const ADMIN_REMEMBER_KEY='manyam-admin-login-name';
-export function rememberedAdminIdentity(){try{return(localStorage.getItem(ADMIN_REMEMBER_KEY)||'').slice(0,120)}catch{return''}}
 
 function AdminBrand(){
   const{tr}=useI18n();
@@ -42,18 +40,9 @@ function AdminEmblem(){
   </svg>;
 }
 
-export default function AdminLogin({role,roles,identity,password,visible,error,onIdentity,onPassword,onVisible,onSubmit,onFill}){
+export default function AdminLogin({role,roles,form}){
   const{tr}=useI18n(),location=useLocation();
-  const[remember,setRemember]=useState(()=>Boolean(rememberedAdminIdentity())),[help,setHelp]=useState(null);
-  const submit=event=>{
-    const success=onSubmit(event);
-    if(success){
-      try{
-        if(remember)localStorage.setItem(ADMIN_REMEMBER_KEY,identity.trim());
-        else localStorage.removeItem(ADMIN_REMEMBER_KEY);
-      }catch{/* Sign-in does not depend on persistent browser storage. */}
-    }
-  };
+  const[help,setHelp]=useState(null);
   const features=[
     [Settings,'System Administration'],
     [Users,'User & Role Management'],
@@ -113,44 +102,23 @@ export default function AdminLogin({role,roles,identity,password,visible,error,o
         <h1 aria-label={tr(role.name)+tr(' login')}>{tr('Administrator Portal')}</h1>
         <p className="admin-login-subtitle"><span/>{tr('Secure access to Manyam SickleCare AI')}<span/></p>
 
-        <form onSubmit={submit} className="admin-login-form">
-          <label className="admin-input">
-            <span className="admin-sr-only">{tr('Admin ID / Email')}</span>
-            <UserRound size={21}/>
-            <input name="identity" type="text" autoComplete="username" placeholder={tr('Admin ID / Email')} value={identity} required onChange={event=>onIdentity(event.target.value)}/>
-          </label>
-
-          <label className="admin-input admin-password">
-            <span className="admin-sr-only">{tr('Password')}</span>
-            <LockKeyhole size={20}/>
-            <input name="password" autoComplete="current-password" type={visible?'text':'password'} placeholder={tr('Password')} value={password} required onChange={event=>onPassword(event.target.value)}/>
-            <button type="button" onClick={onVisible} aria-label={tr(visible?'Hide password':'Show password')}>
-              {visible?<Eye size={19}/>:<EyeOff size={19}/>}
-            </button>
-          </label>
-
+        <form onSubmit={form.submit} className="admin-login-form">
+          <StaffCredentials form={form} prefix="admin" emailLabel="Admin username"/>
           <div className="admin-form-options">
             <label>
-              <input type="checkbox" checked={remember} onChange={event=>{setRemember(event.target.checked);if(!event.target.checked)try{localStorage.removeItem(ADMIN_REMEMBER_KEY)}catch{}}}/>
-              {tr('Remember me')}
+              <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
+              {tr('Remember email')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot password?')}</button>
           </div>
 
-          {error&&<p className="login-error" role="alert">{tr(error)}</p>}
+          <StaffLoginFeedback form={form}/>
 
-          <button className="login-submit admin-submit" type="submit" aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
+          <button className="login-submit admin-submit" type="submit" disabled={form.disabled} aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}>
             <span className="admin-submit-icon" aria-hidden="true"><ArrowRight size={17}/></span>
-            <span>{tr('Secure Sign In')}</span>
+            <span role="status">{tr(form.loading?form.progress:'Secure Sign In')}</span>
           </button>
         </form>
-
-        <div className="admin-or"><span/>{tr('or')}<span/></div>
-
-        <button type="button" className="admin-passkey" onClick={()=>setHelp('passkey')}>
-          <Fingerprint size={21}/>
-          {tr('Sign in with Passkey')}
-        </button>
 
         <button type="button" className="admin-support" onClick={()=>setHelp('support')}>
           <Headset size={17}/>
@@ -162,25 +130,17 @@ export default function AdminLogin({role,roles,identity,password,visible,error,o
         <nav className="login-role-switcher" aria-label={tr('Choose a different role')}>
           {roles.map(option=><Link key={option.id} to={'/login/'+option.id} state={location.state} className={role.id===option.id?'active':''} aria-current={role.id===option.id?'page':undefined} aria-label={tr(option.name)+' '+tr('login')} title={tr(option.name)}><option.icon size={15}/></Link>)}
         </nav>
-        <span/>
-        <button type="button" onClick={onFill}>{tr('Fill login details')}</button>
       </div>
     </main>
 
     {help&&<Modal title={help==='passkey'?'Passkey sign-in':help==='password'?'Password assistance':'Login support'} onClose={()=>setHelp(null)}>
       <div className="admin-help-content">
         {help==='passkey'
-          ?<><Fingerprint size={38}/><p>{tr('Passkey sign-in is not configured for this workspace. Use your administrator email or Admin ID and password.')}</p></>
-          :<><Headset size={34}/><p>{tr(help==='password'?'Password recovery is not connected. Use the workspace account below or contact your system administrator.':'Use these workspace credentials to sign in. For access changes, contact your system administrator.')}</p>
-            <dl>
-              <div><dt>{tr('Admin ID')}</dt><dd>{role.adminId}</dd></div>
-              <div><dt>{tr('Administrator email')}</dt><dd>{role.identity}</dd></div>
-              <div><dt>{tr('Password')}</dt><dd>{role.passwordHint}</dd></div>
-            </dl>
-            <button className="btn" onClick={()=>{onFill();setHelp(null)}}>{tr('Fill login details')}</button>
-          </>}
-        <p className="admin-help-note">{tr('Remember me stores only your username on this device, never your password.')}</p>
+          ?<><Fingerprint size={38}/><p>{tr('Use your administrator email and password to sign in.')}</p></>
+          :<><Headset size={34}/><p>{tr('Contact your system administrator for password assistance or account access.')}</p></>}
+        <p className="admin-help-note">{tr('Remember email fills in your email address on this device.')}</p>
       </div>
     </Modal>}
   </div>;
 }
+
