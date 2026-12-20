@@ -14,9 +14,9 @@ English and Telugu are available through the language selector on the landing pa
 
 ## Staff sign-in
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` and in the frontend build environment. Open `/#/login`, select the staff role, and enter the complete email and password registered with Supabase Auth. Each Auth user must have a `profiles` row whose `id` matches the Auth UUID, with the corresponding `admin`, `asha`, `lab`, `doctor` or `phc` role and `is_active = true`. The existing Admin account and `ADM-001` profile remain in place. Create separate Auth users for staff who need separate roles.
+Start the FastAPI service using the instructions in `backend/README.md`, then open `/#/login` and choose a staff role. Sign in with the existing backend username and password for that role. The login form calls the backend auth API, and protected API requests use its session token.
 
-The application uses regular Supabase email/password sign-in for every role. It verifies the profile and role before opening protected pages. **Remember email** saves only the email as a form preference. **Sign out** ends the local Supabase session. Workspace reports and patient workflows remain synthetic.
+The backend validates the username, password and role before opening protected pages. **Remember username** saves only the username as a form preference. **Sign out** revokes the backend session. Workspace reports and patient workflows remain synthetic.
 ## Patient registration
 
 Both the ASHA workspace and assisted kiosk registration offer **Aadhaar scan** and **Manual entry**. Workspace registration remains exclusive to ASHA workers. Manual entry requires a patient name, date of birth or whole-number reported age (0–120), gender and village. Mobile number, mandal, district, state, PIN code and address are optional; supplied mobile numbers and PIN codes are validated. Age-only entries do not invent a birth date or birth year. The medical-history and review/consent steps are shared by both methods. Manually entered records explicitly retain an unverified `manual-entry` identity source.

@@ -185,6 +185,7 @@ def health():
         "status": "healthy",
         "models_loaded": len(app.state.models),
         "backend": "Keras",
+        "prediction_status": "INCONCLUSIVE",
         "research_only": True,
         "clinical_diagnosis": False
     }
@@ -217,6 +218,15 @@ def model_information():
                 "name": "MobileNetV3-Large",
                 "purpose": "Morphology Classification",
                 "input_shape": [224, 224, 3]
+            },
+            {
+                "name": "MobileNetV2 whole-image classifier",
+                "purpose": "Separate provisional image-level research output",
+                "format": "Keras",
+                "input_shape": [224, 224, 3],
+                "class_mapping": {"0": "Negative", "1": "Positive"},
+                "positive_threshold": 0.15,
+                "status": "loaded; not used as the final combined result"
             }
 
         ],
@@ -414,8 +424,58 @@ def _run_single_analysis(
 
         raise HTTPException(
             status_code=500,
-            detail=f"AI inference could not be completed: {exc}"
+            detail="AI inference could not be completed; contact an administrator."
         )
+
+    required_outputs = {
+        "analysis_status", "final_result", "cnn_prediction", "cnn_probabilities",
+        "image_cnn_prediction",
+        "normal_rbc_count", "sickle_rbc_count",
+        "total_rbc_count", "warnings", "decision_policy", "candidates",
+        "detected_candidates", "classified_candidates", "unclassified_candidates",
+    }
+    if not isinstance(result, dict) or required_outputs - result.keys():
+        logger.error("Inference returned missing or invalid prediction outputs for %s", analysis_id)
+        raise HTTPException(status_code=500, detail="AI inference returned missing or invalid model outputs")
+    if (
+        result.get("analysis_status") not in {"INCONCLUSIVE", "POSITIVE", "NEGATIVE", "ANALYSIS_FAILED"}
+        or result.get("final_result") not in {"INCONCLUSIVE", "POSITIVE", "NEGATIVE", "ANALYSIS_FAILED"}
+        or result.get("analysis_status") != result.get("final_result")
+        or not isinstance(result.get("cnn_prediction"), list)
+        or not isinstance(result.get("cnn_probabilities"), list)
+        or not isinstance(result.get("image_cnn_prediction"), dict)
+        or not isinstance(result.get("candidates"), list)
+        or not isinstance(result.get("warnings"), list)
+        or not all(type(result.get(key)) is int and result[key] >= 0 for key in ("detected_candidates", "classified_candidates", "unclassified_candidates"))
+        or result.get("detected_candidates") != len(result.get("candidates", []))
+        or result.get("classified_candidates", 0) + result.get("unclassified_candidates", 0) != result.get("detected_candidates")
+    ):
+        logger.error("Inference returned inconsistent prediction outputs for %s", analysis_id)
+        raise HTTPException(status_code=500, detail="AI inference returned missing or invalid model outputs")
+    image_cnn = result["image_cnn_prediction"]
+    if (
+        image_cnn.get("status") != "COMPLETED"
+        or image_cnn.get("prediction") not in {"Positive", "Negative"}
+        or not isinstance(image_cnn.get("positive_probability"), (int, float))
+        or not isinstance(image_cnn.get("negative_probability"), (int, float))
+        or not isinstance(image_cnn.get("positive_threshold"), (int, float))
+        or not 0 <= image_cnn["positive_probability"] <= 1
+        or not 0 <= image_cnn["negative_probability"] <= 1
+        or abs(image_cnn["positive_probability"] + image_cnn["negative_probability"] - 1) > 1e-5
+        or not 0 < image_cnn["positive_threshold"] < 1
+        or not isinstance(image_cnn.get("model"), dict)
+    ):
+        raise HTTPException(status_code=500, detail="Whole-image CNN returned an invalid per-model result")
+    if result["final_result"] in {"POSITIVE", "NEGATIVE"} and not (
+        result.get("classifier_mapping_verified") is True
+        and result.get("training_preprocessing_verified") is True
+        and (result.get("decision_policy") or {}).get("status") == "VALIDATED"
+    ):
+        raise HTTPException(status_code=500, detail="A final prediction was blocked because required model validation is unavailable")
+    if result["final_result"] == "INCONCLUSIVE" and any(
+        result.get(key) is not None for key in ("normal_rbc_count", "sickle_rbc_count", "total_rbc_count")
+    ):
+        raise HTTPException(status_code=500, detail="Unverified model outputs cannot be returned as RBC counts")
 
     result["image"] = image_info["image_name"]
 
@@ -430,6 +490,7 @@ def _run_single_analysis(
         (time.perf_counter() - start) * 1000,
         2
     )
+    result["processing_time"] = result["processing_time_ms"]
 
     result["image_width"] = image_info["width"]
 
@@ -480,6 +541,14 @@ def _run_single_analysis(
         correlation_id=analysis_id,
         after_obj={
             "image": result["image"],
+            "model_versions": result.get("model_versions"),
+            "cnn_prediction": result.get("cnn_prediction"),
+            "cnn_probabilities": result.get("cnn_probabilities"),
+            "decision_policy": result.get("decision_policy"),
+            "analysis_status": result.get("analysis_status"),
+            "final_result": result.get("final_result"),
+            "class_mapping_verified": result.get("classifier_mapping_verified"),
+            "training_preprocessing_verified": result.get("training_preprocessing_verified"),
             "detected_candidates": result["detected_candidates"],
             "classified_candidates": result["classified_candidates"],
         },
@@ -1132,103 +1201,3 @@ def rollback_model_version(version_id: str, authorization: str | None = Header(d
     )
     return {"before": before, "after": after}
 
-
-# ==========================================
-# 13. Phase 9 Research Analytics & Export
-# ==========================================
-
-@app.get("/api/v1/analytics/research")
-def get_research_analytics(
-    date_from: str | None = None,
-    date_to: str | None = None,
-    model_version: str | None = None,
-    morphology_class: str | None = None,
-    image_quality: str | None = None,
-    review_status: str | None = None,
-    patient_or_sample: str | None = None,
-    authorization: str | None = Header(default=None),
-):
-    _require_auth(authorization, ALLOWED_REPORT_ROLES, "research_analytics_view", target_type="analytics")
-    return compute_research_analytics(
-        date_from=date_from,
-        date_to=date_to,
-        model_version=model_version,
-        morphology_class=morphology_class,
-        image_quality=image_quality,
-        review_status=review_status,
-        patient_or_sample=patient_or_sample,
-    )
-
-
-@app.get("/api/v1/analytics/export/csv")
-def export_research_analytics_csv(
-    date_from: str | None = None,
-    date_to: str | None = None,
-    model_version: str | None = None,
-    morphology_class: str | None = None,
-    image_quality: str | None = None,
-    review_status: str | None = None,
-    patient_or_sample: str | None = None,
-    token: str | None = None,
-    authorization: str | None = Header(default=None),
-):
-    actor = _require_auth(authorization, ALLOWED_REPORT_ROLES, "research_analytics_export_csv", target_type="analytics", token_query=token)
-    data = compute_research_analytics(
-        date_from=date_from,
-        date_to=date_to,
-        model_version=model_version,
-        morphology_class=morphology_class,
-        image_quality=image_quality,
-        review_status=review_status,
-        patient_or_sample=patient_or_sample,
-    )
-    csv_text = export_analytics_csv(data)
-    log_audit(
-        action="research_analytics_export",
-        result="success",
-        user_id=actor["user_id"],
-        user_role=actor["role"],
-        target_type="analytics_csv",
-    )
-    return Response(
-        content=csv_text,
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="manyam_research_analytics.csv"'},
-    )
-
-
-@app.get("/api/v1/analytics/export/pdf")
-def export_research_analytics_pdf(
-    date_from: str | None = None,
-    date_to: str | None = None,
-    model_version: str | None = None,
-    morphology_class: str | None = None,
-    image_quality: str | None = None,
-    review_status: str | None = None,
-    patient_or_sample: str | None = None,
-    token: str | None = None,
-    authorization: str | None = Header(default=None),
-):
-    actor = _require_auth(authorization, ALLOWED_REPORT_ROLES, "research_analytics_export_pdf", target_type="analytics", token_query=token)
-    data = compute_research_analytics(
-        date_from=date_from,
-        date_to=date_to,
-        model_version=model_version,
-        morphology_class=morphology_class,
-        image_quality=image_quality,
-        review_status=review_status,
-        patient_or_sample=patient_or_sample,
-    )
-    pdf_bytes = export_analytics_pdf(data)
-    log_audit(
-        action="research_analytics_export",
-        result="success",
-        user_id=actor["user_id"],
-        user_role=actor["role"],
-        target_type="analytics_pdf",
-    )
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="manyam_research_analytics.pdf"'},
-    )

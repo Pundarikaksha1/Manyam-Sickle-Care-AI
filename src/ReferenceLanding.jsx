@@ -1,7 +1,8 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {Activity,ArrowRight,ArrowUpRight,Heart,HeartPulse,Home,MapPin,Menu,Mouse,Play,ShieldCheck,UserRound,Users,Volume2,VolumeX,X,Zap} from 'lucide-react';
+import {Activity,ArrowRight,ArrowUpRight,Heart,HeartPulse,Home,MapPin,Menu,Moon,Mouse,Play,ShieldCheck,Sun,UserRound,Users,Volume2,VolumeX,X,Zap} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
+import {useApp} from './appContext';
 import './reference-landing.css';
 
 const telugu={
@@ -73,7 +74,7 @@ function isHomeHash(){
 }
 
 export default function ReferenceLanding({children}){
-  const{lang,t}=useCopy();const[menu,setMenu]=useState(false);
+  const{lang,t}=useCopy();const{dark,setDark}=useApp();const[menu,setMenu]=useState(false);
   const location=useLocation();
   const isHome=location.pathname==='/';
   const backdropRef=useRef(null),pulseRef=useRef(null),auraRef=useRef(null);
@@ -226,7 +227,7 @@ export default function ReferenceLanding({children}){
   const scroll=id=>{setMenu(false);document.getElementById(id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};
   const features=[{Icon:Users,title:'For Tribal Communities',text:'Healthcare within reach for every family.',path:'/health-kiosk'},
     {Icon:Zap,title:'AI-Powered Insights',text:'Reviewed reports. Clearer next steps.',path:'/blood-report'},
-    {Icon:Heart,title:'Better Health Tomorrow',text:'Prevent. Protect. Thrive.',path:'/awareness'}];
+    ];
   return <div className="landing reference-landing" data-language={lang}>
     <section className="launch-screen" id="home" aria-label={t('Home')}>
       <img ref={backdropRef} className="launch-backdrop" src="/landing/heart-village.webp" alt="" fetchPriority="high"/>
@@ -245,9 +246,9 @@ export default function ReferenceLanding({children}){
         <nav className={'launch-nav '+(menu?'is-open':'')} aria-label={t('Main navigation')}>
           <button className="is-active" onClick={()=>scroll('home')} aria-current="page"><Home size={16} fill="currentColor"/>{t('Home')}</button>
           <button onClick={()=>scroll('mission')}>{t('Our mission')}</button><button onClick={()=>scroll('how')}>{t('How it works')}</button>
-          <Link to="/awareness">{t('Knowledge centre')}</Link><button onClick={()=>scroll('about')}>{t('About')}</button>
+          <button onClick={()=>scroll('about')}>{t('About')}</button>
         </nav>
-        <div className="launch-header-actions"><LanguageSelect/><span className="launch-header-divider"/><Link to="/login" className="launch-login"><UserRound size={19} fill="currentColor"/>{t('Choose your login')}<ArrowRight size={17}/></Link><button className="launch-menu" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label={t(menu?'Close main menu':'Open main menu')}>{menu?<X size={23}/>:<Menu size={23}/>}</button></div>
+        <div className="launch-header-actions"><LanguageSelect/><button type="button" className="launch-theme" onClick={()=>setDark(!dark)} aria-label={dark?t('Switch to light mode'):t('Switch to dark mode')} title={dark?t('Switch to light mode'):t('Switch to dark mode')}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><span className="launch-header-divider"/><Link to="/login" className="launch-login"><UserRound size={19} fill="currentColor"/>{t('Choose your login')}<ArrowRight size={17}/></Link><button className="launch-menu" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label={t(menu?'Close main menu':'Open main menu')}>{menu?<X size={23}/>:<Menu size={23}/>}</button></div>
       </header>
       <div className="launch-copy">
         <div className="launch-kicker"><HeartPulse size={24} fill="currentColor"/><span>{t('Care That Reaches Every Community')}</span><i aria-hidden="true"/></div>
@@ -262,6 +263,6 @@ export default function ReferenceLanding({children}){
       <div className="launch-bottom"><svg className="launch-wave" viewBox="0 0 1512 92" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="launch-wave-fill" x1="0" y1="0" x2="1" y2="0"><stop stopColor="#041426"/><stop offset=".65" stopColor="#0a2446"/><stop offset="1" stopColor="#09213f"/></linearGradient></defs><path d="M0 26C245-27 554 122 824 62S1145 17 1512 17V92H0Z" fill="url(#launch-wave-fill)" stroke="#388fc1" strokeWidth=".7"/></svg><div className="launch-bottom-content"><span className="launch-tagline"><Activity size={42}/>{t('Health for a Stronger Tomorrow')}</span><button onClick={()=>scroll('mission')} className="launch-scroll"><Mouse size={20}/>{t('Scroll to Explore')}</button><span className="launch-location"><MapPin size={18} fill="currentColor"/>{t('Andhra Pradesh')}</span><svg className="launch-tribal-pattern" width="86" height="48" viewBox="0 0 86 48" fill="none" aria-hidden="true"><path d="m0 43 22-22 22 22 22-22 22 22M0 32 22 10l22 22L66 10l22 22M8 43l14-14 14 14m16 0 14-14 14 14M14 9l8-8 8 8m28 0 8-8 8 8" stroke="currentColor" strokeWidth="2"/></svg></div></div>
     </section>
     <main className="reference-details">{children}</main>
-    <footer className="reference-footer" id="about"><LandingLogo/><p>{t('Early Screening. Timely Care. Healthier Tribal Communities.')}</p><Link to="/awareness">{t('Knowledge centre')}<ArrowUpRight size={17}/></Link></footer>
+    <footer className="reference-footer" id="about"><LandingLogo/><p>{t('Early Screening. Timely Care. Healthier Tribal Communities.')}</p></footer>
   </div>;
 }

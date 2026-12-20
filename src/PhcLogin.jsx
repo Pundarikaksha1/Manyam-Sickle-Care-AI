@@ -92,11 +92,11 @@ export default function PhcLogin({ role, roles, form }) {
         <p className="phc-login-subtitle"><span />{tr('Secure access to primary health centre services')}<span /></p>
 
         <form onSubmit={form.submit} className="phc-login-form">
-          <StaffCredentials form={form} prefix="phc" emailLabel="PHC officer username"/>
+          <StaffCredentials form={form} prefix="phc" emailLabel="Officer username"/>
           <div className="phc-form-options">
             <label>
               <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
-              {tr('Remember email')}
+              {tr('Remember username')}
             </label>
             <button type="button" onClick={() => setHelp('password')}>{tr('Forgot password?')}</button>
           </div>

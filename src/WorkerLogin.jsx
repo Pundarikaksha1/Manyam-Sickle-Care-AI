@@ -34,7 +34,7 @@ export default function WorkerLogin({ role, roles, form }) {
       <CommunityEmblem/><h1 aria-label={tr(role.name)+tr(' login')}>{tr('Welcome Back')}</h1><p className="worker-login-subtitle">{tr('Login to access your ASHA Worker Dashboard')}</p>
       <form onSubmit={form.submit} className="worker-login-form">
           <StaffCredentials form={form} prefix="worker" emailLabel="Worker username"/>
-          <div className="worker-form-options"><label><input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>{tr('Remember email')}</label><button type="button" onClick={()=>setHelp('password')}>{tr('Forgot Password?')}</button></div>
+          <div className="worker-form-options"><label><input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>{tr('Remember username')}</label><button type="button" onClick={()=>setHelp('password')}>{tr('Forgot Password?')}</button></div>
           <StaffLoginFeedback form={form}/>
         <button className="login-submit worker-submit" type="submit" disabled={form.disabled} aria-label={tr('Sign in as ')+tr(role.name.toLowerCase())}><span><span role="status">{tr(form.loading?form.progress:'Login')}</span><ArrowRight size={23}/></span><i aria-hidden="true"><ArrowRight size={22}/></i></button>
       </form>

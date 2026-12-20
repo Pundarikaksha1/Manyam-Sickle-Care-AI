@@ -1,0 +1,110 @@
+[
+  {
+    "architecture": "resnet50",
+    "image_size": 224,
+    "field_mode": "square",
+    "C": 0.0003,
+    "cv_field_auc_mean": 0.9245,
+    "cv_field_auc_std": 0.0753,
+    "cv_image_auc": 0.9356
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 224,
+    "field_mode": "square",
+    "C": 0.003,
+    "cv_field_auc_mean": 0.927,
+    "cv_field_auc_std": 0.0637,
+    "cv_image_auc": 0.9434
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 224,
+    "field_mode": "square",
+    "C": 0.03,
+    "cv_field_auc_mean": 0.9285,
+    "cv_field_auc_std": 0.0596,
+    "cv_image_auc": 0.941
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "square",
+    "C": 0.0003,
+    "cv_field_auc_mean": 0.9325,
+    "cv_field_auc_std": 0.066,
+    "cv_image_auc": 0.9425
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "square",
+    "C": 0.003,
+    "cv_field_auc_mean": 0.9409,
+    "cv_field_auc_std": 0.0546,
+    "cv_image_auc": 0.9487
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "square",
+    "C": 0.03,
+    "cv_field_auc_mean": 0.9424,
+    "cv_field_auc_std": 0.0486,
+    "cv_image_auc": 0.9486
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "mask",
+    "C": 0.0003,
+    "cv_field_auc_mean": 0.931,
+    "cv_field_auc_std": 0.0702,
+    "cv_image_auc": 0.9399
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "mask",
+    "C": 0.003,
+    "cv_field_auc_mean": 0.9366,
+    "cv_field_auc_std": 0.058,
+    "cv_image_auc": 0.9446
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 384,
+    "field_mode": "mask",
+    "C": 0.03,
+    "cv_field_auc_mean": 0.9307,
+    "cv_field_auc_std": 0.0571,
+    "cv_image_auc": 0.9398
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 512,
+    "field_mode": "square",
+    "C": 0.0003,
+    "cv_field_auc_mean": 0.93,
+    "cv_field_auc_std": 0.0699,
+    "cv_image_auc": 0.9437
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 512,
+    "field_mode": "square",
+    "C": 0.003,
+    "cv_field_auc_mean": 0.9442,
+    "cv_field_auc_std": 0.0563,
+    "cv_image_auc": 0.9507
+  },
+  {
+    "architecture": "resnet50",
+    "image_size": 512,
+    "field_mode": "square",
+    "C": 0.03,
+    "cv_field_auc_mean": 0.9482,
+    "cv_field_auc_std": 0.0545,
+    "cv_image_auc": 0.9513
+  }
+]

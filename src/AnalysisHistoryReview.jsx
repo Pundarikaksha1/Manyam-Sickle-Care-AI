@@ -157,9 +157,11 @@ export default function AnalysisHistoryReview() {
 
   const canReview = activeRole === 'doctor' || activeRole === 'lab';
   const payload = detail?.payload || {};
+  const finalResult = ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(payload.final_result)
+    ? payload.final_result
+    : 'INCONCLUSIVE';
   const counts = payload.morphology_counts || {};
   const pdfReport = (detail?.reports || []).find(r => r.report_type === 'pdf');
-  const boxCandidates = (payload.candidates || []).filter(c => c.Morphology === 'Elongated' || c.Morphology === 'Circular');
   const sortedRows = sortMode === 'priority'
     ? [...rows].sort((a, b) => {
         const aPend = a.review_status === 'Pending Expert Review' ? 1 : 0;
@@ -284,13 +286,14 @@ export default function AnalysisHistoryReview() {
           {loadingDetail || !detail ? <p className="lab-muted">{tr('Loading analysis details…')}</p> : (
             <div className="lab-two-col">
               <div>
+                <div className="lab-warning">{tr(finalResult)} · {tr('CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.')}</div>
                 <div className="lab-findings">
-                  <div><span>{tr('Detected RBCs')}</span><strong>{detail.detected_candidates}</strong></div>
+                  <div><span>{tr('Detected candidates')}</span><strong>{detail.detected_candidates}</strong></div>
                   <div><span>{tr('Classified')}</span><strong>{detail.classified_candidates}</strong></div>
                   <div><span>{tr('Unclassified')}</span><strong>{detail.unclassified_candidates}</strong></div>
-                  <div><span>{tr('Circular')}</span><strong>{counts.Circular ?? 0}</strong></div>
-                  <div><span>{tr('Elongated')}</span><strong>{counts.Elongated ?? 0}</strong></div>
-                  <div><span>{tr('Other')}</span><strong>{counts.Other ?? 0}</strong></div>
+                  <div><span>{tr('CNN Circular candidates (provisional)')}</span><strong>{counts.Circular ?? 0}</strong></div>
+                  <div><span>{tr('CNN Elongated candidates (provisional)')}</span><strong>{counts.Elongated ?? 0}</strong></div>
+                  <div><span>{tr('CNN Other candidates (provisional)')}</span><strong>{counts.Other ?? 0}</strong></div>
                 </div>
                 <p className="lab-muted" style={{ marginTop: '8px' }}>
                   <strong>{tr('Quality')}:</strong> {detail.image_quality_status} · <strong>{tr('Model')}:</strong> {detail.model_version}
@@ -300,7 +303,7 @@ export default function AnalysisHistoryReview() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                     <strong style={{ color: '#0f172a', fontSize: '0.92rem' }}>{tr('10-Second Visual Verification')}</strong>
                     <span className="lab-muted" style={{ fontSize: '0.78rem' }}>
-                      <strong style={{ color: '#16a34a' }}>■ {tr('Normal')} ({counts.Circular ?? 0})</strong> · <strong style={{ color: '#dc2626' }}>■ {tr('Sickle Shape')} ({counts.Elongated ?? 0})</strong>
+                      <strong style={{ color: '#16a34a' }}>■ {tr('CNN Circular')} ({counts.Circular ?? 0})</strong> · <strong style={{ color: '#d97706' }}>■ {tr('CNN elongated candidate')} ({counts.Elongated ?? 0})</strong>
                     </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
@@ -308,18 +311,8 @@ export default function AnalysisHistoryReview() {
                       <figure style={{ margin: 0, position: 'relative' }}>
                         <div style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', border: '1px solid #d8e1ea' }}>
                           <img src={detail.original_preview_b64} alt={tr('Original blood smear with bounding boxes')} style={{ width: '100%', display: 'block' }} />
-                          {payload.image_width > 0 && payload.image_height > 0 && boxCandidates.length > 0 && (
-                            <svg viewBox={`0 0 ${payload.image_width} ${payload.image_height}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                              {boxCandidates.map(c => {
-                                const size = Number(c['Crop Size']) || 48;
-                                const half = size / 2;
-                                const isNormal = c.Morphology === 'Circular';
-                                return <rect key={c['Cell ID']} x={Number(c.X) - half} y={Number(c.Y) - half} width={size} height={size} fill="none" stroke={isNormal ? '#16a34a' : '#dc2626'} strokeWidth={Math.max(2, payload.image_width / 240)} />;
-                              })}
-                            </svg>
-                          )}
                         </div>
-                        <figcaption className="lab-muted">{tr('Annotated smear (Green: Normal, Red: Sickle)')}</figcaption>
+                        <figcaption className="lab-muted">{tr('Original image. CNN candidate centers are provisional and are not validated bounding boxes.')}</figcaption>
                       </figure>
                     )}
                     {detail.gradcam_overlay_b64 && (
@@ -345,11 +338,8 @@ export default function AnalysisHistoryReview() {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
-                  {pdfReport ? (
-                    <a className="lab-primary" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer"><FileText size={16} />{tr('Download PDF Report')}</a>
-                  ) : (
-                    <button type="button" className="lab-row-link" onClick={ensurePdf}><FileText size={16} />{tr('Generate PDF Report')}</button>
-                  )}
+                  {pdfReport && <a className="lab-primary" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`}><Download size={16} />{tr('Download report')}</a>}
+                  <button type="button" className="lab-row-link" onClick={ensurePdf}><FileText size={16} />{tr(pdfReport ? 'Generate PDF Again' : 'Generate PDF Report')}</button>
                   {pdfMsg && <span className="lab-muted">{tr(pdfMsg)}</span>}
                 </div>
 
@@ -361,7 +351,7 @@ export default function AnalysisHistoryReview() {
                       <tr>
                         <th>{tr('Cell')}</th>
                         <th>{tr('Original AI')}</th>
-                        <th>{tr('Conf.')}</th>
+                        <th>{tr('CNN max score (uncalibrated)')}</th>
                         {canReview && <th>{tr('Human Correction')}</th>}
                       </tr>
                     </thead>
@@ -370,7 +360,7 @@ export default function AnalysisHistoryReview() {
                         <tr key={p.cell_id}>
                           <td data-label={tr('Cell')}>#{p.cell_id}</td>
                           <td data-label={tr('Original AI')}><strong>{p.original_morphology}</strong></td>
-                          <td data-label={tr('Conf.')}>{p.original_confidence_pct != null ? `${p.original_confidence_pct}%` : 'N/A'}</td>
+                          <td data-label={tr('CNN max score (uncalibrated)')}>{p.original_confidence_pct != null ? `${p.original_confidence_pct}%` : 'N/A'}</td>
                           {canReview && (
                             <td data-label={tr('Human Correction')}>
                               <select

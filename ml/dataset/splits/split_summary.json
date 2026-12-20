@@ -1,0 +1,43 @@
+{
+  "seed": 42,
+  "method": "StratifiedGroupKFold(20) grouped by microscope field",
+  "limitation": "No patient/slide IDs exist; different fields of one patient may still cross splits.",
+  "splits": {
+    "test": {
+      "images": 85,
+      "fields": 33,
+      "images_per_class": {
+        "Positives": 64,
+        "Negatives": 21
+      },
+      "fields_per_class": {
+        "Negatives": 11,
+        "Positives": 22
+      }
+    },
+    "train": {
+      "images": 388,
+      "fields": 156,
+      "images_per_class": {
+        "Positives": 289,
+        "Negatives": 99
+      },
+      "fields_per_class": {
+        "Negatives": 54,
+        "Positives": 102
+      }
+    },
+    "val": {
+      "images": 85,
+      "fields": 36,
+      "images_per_class": {
+        "Positives": 63,
+        "Negatives": 22
+      },
+      "fields_per_class": {
+        "Negatives": 13,
+        "Positives": 23
+      }
+    }
+  }
+}

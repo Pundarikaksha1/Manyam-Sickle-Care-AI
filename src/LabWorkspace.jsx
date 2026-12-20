@@ -8,12 +8,11 @@ import { useI18n } from './i18n';
 import './lab-workspace.css';
 
 const LabContext = createContext(null);
-const exampleAnalysis = { quality: 'Reference preview', demo: true };
 const initialSamples = [
   { sampleId: 'LAB-2401', patientId: 'MS-2043', collectionDate: '2026-12-05', status: 'Received', source: 'ASHA worker', analysis: null, result: null, submitted: false },
   { sampleId: 'LAB-2402', patientId: 'MS-2041', collectionDate: '2026-12-02', status: 'Received', source: 'ASHA worker', analysis: null, result: null, submitted: false },
-  { sampleId: 'LAB-2403', patientId: 'MS-2042', collectionDate: '2026-12-04', status: 'Received', source: 'Lab sample', analysis: exampleAnalysis, result: { test: 'HPLC', testDate: '2026-12-04', values: 'Illustrative HbA 96%, HbA2 3%, HbF 1%', observations: 'Synthetic reference values for clinician review.' }, submitted: false },
-  { sampleId: 'LAB-2404', patientId: 'MS-2044', collectionDate: '2026-12-06', status: 'Received', source: 'Lab sample', analysis: exampleAnalysis, result: { test: 'Complete blood count', testDate: '2026-12-06', values: 'Illustrative haemoglobin 11.8 g/dL', observations: 'Synthetic laboratory observation.' }, submitted: true },
+  { sampleId: 'LAB-2403', patientId: 'MS-2042', collectionDate: '2026-12-04', status: 'Received', source: 'Lab sample', analysis: null, result: { test: 'HPLC', testDate: '2026-12-04', values: 'Illustrative HbA 96%, HbA2 3%, HbF 1%', observations: 'Synthetic reference values for clinician review.' }, submitted: false },
+  { sampleId: 'LAB-2404', patientId: 'MS-2044', collectionDate: '2026-12-06', status: 'Received', source: 'Lab sample', analysis: null, result: { test: 'Complete blood count', testDate: '2026-12-06', values: 'Illustrative haemoglobin 11.8 g/dL', observations: 'Synthetic laboratory observation.' }, submitted: true },
 ];
 
 export function LabProvider({ children }) {
@@ -38,10 +37,31 @@ function reportStatus(sample) {
 }
 function Status({ children, tone = 'neutral' }) { return <span className={`lab-status ${tone}`}>{children}</span>; }
 function displayMorphologyLabel(cls) {
-  if (cls === 'Circular') return 'Normal (Circular)';
-  if (cls === 'Elongated') return 'Sickle Shape (Elongated)';
+  if (cls === 'Circular') return 'CNN Circular candidate (unverified mapping)';
+  if (cls === 'Elongated') return 'Elongated CNN candidate (unverified mapping)';
   if (cls === 'Other') return 'Abnormal (Other)';
   return cls || 'Not Classified';
+}
+function CandidateResultImage({ analysis }) {
+  const { tr } = useI18n();
+  const image = analysis.explainability?.original_image;
+  if (!image) return null;
+  return <div className="lab-quality">
+    <h3>{tr('Result image')}</h3>
+    <img src={image} alt={tr('Original blood smear image')} style={{ display: 'block', width: '100%', height: 'auto', borderRadius: '8px' }} />
+    <small>{tr('CNN candidate labels are experimental and do not confirm a diagnosis.')}</small>
+  </div>;
+}
+
+function hasIntegrityFields(result) {
+  return Boolean(result && typeof result.analysis_id === 'string' && result.analysis_id &&
+    ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(result.analysis_status) &&
+    result.final_result === result.analysis_status && Array.isArray(result.cnn_probabilities) &&
+    result.image_cnn_prediction && ['Positive', 'Negative'].includes(result.image_cnn_prediction.prediction) &&
+    Number.isFinite(result.image_cnn_prediction.positive_probability) &&
+    Number.isFinite(result.image_cnn_prediction.positive_threshold) &&
+    Array.isArray(result.warnings) && Number.isInteger(result.detected_candidates) &&
+    Number.isInteger(result.classified_candidates) && Number.isInteger(result.unclassified_candidates));
 }
 
 function ExplainabilitySection({ explainability }) {
@@ -66,7 +86,7 @@ function ExplainabilitySection({ explainability }) {
       </div>
     </div>
     <p className="lab-muted">
-      {tr('Target layer')}: <code>{explainability.target_layer}</code> · {tr('Top cell class')}: <strong>{tr(displayMorphologyLabel(explainability.dominant_predicted_class))}</strong> ({explainability.dominant_confidence_percent}%)
+      {tr('Target layer')}: <code>{explainability.target_layer}</code> · {tr('Top CNN candidate')}: <strong>{tr(displayMorphologyLabel(explainability.dominant_predicted_class))}</strong> ({tr('uncalibrated score')} {explainability.dominant_confidence_percent}%)
     </p>
     {compareMode === 'side-by-side' ? (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginTop: '10px' }}>
@@ -90,7 +110,7 @@ function ExplainabilitySection({ explainability }) {
                 <img src={cell.original_crop} alt={`Cell ${cell.cell_id} original`} style={{ width: '50%', borderRadius: '4px' }} />
                 <img src={cell.overlay_crop} alt={`Cell ${cell.cell_id} Grad-CAM`} style={{ width: '50%', borderRadius: '4px' }} />
               </div>
-              <small style={{ display: 'block', marginTop: '4px' }}><strong>#{cell.cell_id} {tr(displayMorphologyLabel(cell.predicted_class))}</strong> ({cell.confidence_percent}%)</small>
+              <small style={{ display: 'block', marginTop: '4px' }}><strong>#{cell.cell_id} {tr(displayMorphologyLabel(cell.predicted_class))}</strong> ({tr('uncalibrated score')} {cell.confidence_percent}%)</small>
             </div>
           ))}
         </div>
@@ -183,7 +203,7 @@ function ReportControls({ analysis, sample }) {
     </div>
     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
       <button type="button" className="lab-primary" disabled={!!busy} onClick={() => requestReport('pdf')}>{tr(busy === 'pdf' ? 'Generating PDF…' : 'Generate PDF Report')}</button>
-      {pdfReport && <a className="lab-row-link" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={pdfReport.filename}>{tr('Download PDF')}</a>}
+      {pdfReport && <a className="lab-primary" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={pdfReport.filename}>{tr('Download PDF')}</a>}
       <button type="button" className="lab-row-link" disabled={!!busy} onClick={() => requestReport('csv_summary')}>{tr(busy === 'csv_summary' ? 'Exporting…' : 'Export CSV')}</button>
       <button type="button" className="lab-row-link" disabled={!!busy} onClick={() => requestReport('csv_cells')}>{tr(busy === 'csv_cells' ? 'Exporting…' : 'Export Per-Cell CSV')}</button>
       <button type="button" className="lab-row-link" onClick={toggleHistory}>{tr(showHistory ? 'Hide Previous Reports' : 'View Previous Reports')}</button>
@@ -202,28 +222,38 @@ function ReportControls({ analysis, sample }) {
 
 function AnalysisSummary({ analysis, sample }) {
   const { tr } = useI18n();
-  if (analysis.demo) return <><Status tone="ready">{tr('Fixed demonstration output')}</Status><p className="lab-muted">{tr('Illustrative values only; the sample image was not analyzed.')}</p><div className="lab-findings"><div><span>{tr('Detected cells')}</span><strong>128</strong></div><div><span>{tr('Potentially abnormal')}</span><strong>16</strong></div></div></>;
-  const counts = analysis.morphology_counts || {};
-  const screenText = analysis.screening_result || (
-    (counts.Elongated ?? 0) === 0 ? 'Negative (Normal RBC Morphology)' : 'Review Required'
-  );
-  const isPositive = /Positive/i.test(screenText);
-  const isNegative = /Negative/i.test(screenText);
-  const screenColor = isPositive ? '#b91c1c' : isNegative ? '#15803d' : '#b45309';
-  const screenBg = isPositive ? '#fef2f2' : isNegative ? '#f0fdf4' : '#fffbeb';
+  if (analysis.demo) return <><Status tone="neutral">{tr('No inference')}</Status><p className="lab-muted">{tr('No model inference was run for this synthetic sample.')}</p></>;
+  const counts = analysis.cnn_provisional_morphology_counts || analysis.morphology_counts || {};
+  const finalResult = ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(analysis.final_result)
+    ? analysis.final_result
+    : 'INCONCLUSIVE';
+  const imageResult = ['Positive', 'Negative'].includes(analysis.image_cnn_prediction?.prediction)
+    ? analysis.image_cnn_prediction.prediction
+    : null;
+  const screenText = imageResult || (finalResult === 'INCONCLUSIVE'
+    ? 'Inconclusive'
+    : (analysis.screening_result || finalResult));
+  const screenLabel = imageResult ? 'Whole-image CNN result' : 'Analysis result';
   return <>
     <Status tone="ready">{tr('Experimental research model output')}</Status>
-    <div style={{ padding: '10px 14px', borderRadius: '8px', background: screenBg, border: `1px solid ${screenColor}`, color: screenColor, fontWeight: 700, fontSize: '0.92rem', margin: '10px 0' }}>
-      {tr('Screening Result')}: {tr(screenText)}{analysis.sickle_percentage != null ? ` (${analysis.sickle_percentage}% Sickle Shape)` : ''}
-    </div>
+    <p className="lab-muted" style={{ fontWeight: 700, margin: '10px 0' }}>
+      {tr(screenLabel)}: {tr(screenText)}
+    </p>
+    {analysis.image_cnn_prediction && <div className="lab-quality">
+      <p className="lab-muted" style={{ marginBottom: 0 }}>
+        {tr('Positive score')}: {(analysis.image_cnn_prediction.positive_probability * 100).toFixed(1)}% · {tr('Positive threshold')}: {(analysis.image_cnn_prediction.positive_threshold * 100).toFixed(0)}%
+        {' · '}{tr('CNN research output only; not a confirmed diagnosis.')} {tr(analysis.image_cnn_prediction.warning || '')}
+      </p>
+    </div>}
     <p className="lab-muted">{tr(analysis.warning || 'Experimental predictions. Candidate counts and morphology labels are not verified. Expert review is required.')}</p>
+    <CandidateResultImage analysis={analysis} />
     <div className="lab-findings">
       <div><span>{tr('Detected candidates')}</span><strong>{analysis.detected_candidates}</strong></div>
       <div><span>{tr('Classified candidates')}</span><strong>{analysis.classified_candidates}</strong></div>
       <div><span>{tr('Unclassified candidates')}</span><strong>{analysis.unclassified_candidates}</strong></div>
-      <div><span>{tr('Normal (Circular)')}</span><strong>{counts.Circular ?? 0}</strong></div>
-      <div><span>{tr('Sickle Shape (Elongated)')}</span><strong>{counts.Elongated ?? 0}</strong></div>
-      <div><span>{tr('Abnormal (Other)')}</span><strong>{counts.Other ?? 0}</strong></div>
+      <div><span>{tr('CNN Circular candidates (provisional)')}</span><strong>{counts.Circular ?? 0}</strong></div>
+      <div><span>{tr('CNN Elongated candidates (provisional)')}</span><strong>{counts.Elongated ?? 0}</strong></div>
+      <div><span>{tr('CNN Other candidates (provisional)')}</span><strong>{counts.Other ?? 0}</strong></div>
     </div>
     {analysis.detected_candidates === 0 && <p className="lab-muted">{tr('No RBC candidates were detected in this image.')}</p>}
     <p className="lab-muted">{tr('Image')}: {analysis.image} · {tr('Processing time')}: {analysis.processing_time_ms} ms</p>
@@ -284,7 +314,7 @@ function BloodSamples() {
 
 function Analysis() {
   const { tr } = useI18n();
-  const { session } = useAuth();
+  const { session, refreshBackendSession } = useAuth();
   const token = session?.token || '';
   const { samples, update } = useLab();
   const [params, setParams] = useSearchParams();
@@ -293,10 +323,13 @@ function Analysis() {
   const [previews, setPreviews] = useState([]);
   const [message, setMessage] = useState('');
   const imageJob = useRef(0);
-  useEffect(() => { imageJob.current += 1; setPreviews([]); setMessage(''); }, [selectedId]);
-  useEffect(() => () => { imageJob.current += 1; }, []);
+  const analysisJob = useRef(0);
+  useEffect(() => { imageJob.current += 1; analysisJob.current += 1; setRunning(false); setPreviews([]); setMessage(''); }, [selectedId]);
+  useEffect(() => () => { imageJob.current += 1; analysisJob.current += 1; }, []);
   async function chooseImages(fileList) {
     const job = ++imageJob.current;
+    analysisJob.current += 1;
+    setRunning(false);
     const files = Array.from(fileList || []);
     setMessage('');
     setPreviews([]);
@@ -318,6 +351,7 @@ function Analysis() {
       })));
       if (job === imageJob.current) {
         setPreviews(loaded);
+        if (sample) update(sample.sampleId, { analysis: null });
         if (valid.length < files.length) setMessage('Some files were skipped (only JPEG/PNG under 10 MB are supported).');
       }
     } catch (error) {
@@ -328,34 +362,45 @@ function Analysis() {
   const quality = !preview ? 'Upload an image to check technical quality.' : preview.width >= 640 && preview.height >= 480 ? 'Meets preview resolution guide' : 'Below preview resolution guide';
   const canRun = sample?.status === 'Received' && previews.length > 0 && !sample.submitted;
   const [running, setRunning] = useState(false);
-  const [showBoxes, setShowBoxes] = useState(true);
   const [inputMode, setInputMode] = useState('upload');
-  const [boxFilter, setBoxFilter] = useState('both');
   function handleCameraConfirm(captured) {
+    analysisJob.current += 1;
+    setRunning(false);
     setMessage('Captured image passed quality checks and is ready for analysis.');
     setPreviews([{ src: captured.src, width: captured.width, height: captured.height, file: captured.file }]);
     if (sample) update(sample.sampleId, { analysis: null });
-    setBoxFilter('both');
     setInputMode('upload');
   }
   async function run() {
     if (!canRun) return;
+    const requestId = ++analysisJob.current;
     setRunning(true);
     setMessage('');
     try {
       const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+      let accessToken = token || await refreshBackendSession();
+      if (!accessToken) throw new Error('Could not connect your login to the research API. Please sign in again and retry.');
+      const submitAnalysis = async (path, form) => {
+        let response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+        if (response.status === 401) {
+          accessToken = await refreshBackendSession();
+          if (accessToken) response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+        }
+        return response;
+      };
       const form = new FormData();
       let newResults = [];
       if (previews.length === 1) {
         form.append('file', previews[0].file, previews[0].file.name);
         if (sample?.patientId) form.append('patient_id', sample.patientId);
         if (sample?.sampleId) form.append('sample_id', sample.sampleId);
-        const response = await fetch(`${base}/api/v1/analyze-smear`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+        const response = await submitAnalysis('/api/v1/analyze-smear', form);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 503 || response.status === 0) throw new Error('The research AI backend is unavailable. Start the local backend and try again.');
           throw new Error(result.detail || 'Research inference failed. Try again.');
         }
+        if (!hasIntegrityFields(result)) throw new Error('The backend returned an incomplete or invalid model result.');
         if (result.research_only !== true || result.clinical_diagnosis !== false || result.expert_review_required !== true || !Number.isFinite(result.detected_candidates)) {
           throw new Error('The AI backend returned an invalid research result.');
         }
@@ -364,30 +409,32 @@ function Analysis() {
         previews.forEach(item => form.append('files', item.file, item.file.name));
         if (sample?.patientId) form.append('patient_id', sample.patientId);
         if (sample?.sampleId) form.append('sample_id', sample.sampleId);
-        const response = await fetch(`${base}/api/v1/analyze-smears`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+        const response = await submitAnalysis('/api/v1/analyze-smears', form);
         const batch = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 503 || response.status === 0) throw new Error('The research AI backend is unavailable. Start the local backend and try again.');
           throw new Error(batch.detail || 'Batch research inference failed. Try again.');
         }
+        if (!Array.isArray(batch.results) || batch.results.some(result => !hasIntegrityFields(result))) {
+          throw new Error('The backend returned incomplete or invalid model results.');
+        }
         newResults = (batch.results || []).map(result => ({ ...result, quality, demo: false }));
         if (!newResults.length) throw new Error(batch.errors?.[0]?.detail || 'No uploaded images could be processed.');
       }
+      if (requestId !== analysisJob.current) return;
       const prevHistory = Array.isArray(sample.analysisHistory) ? sample.analysisHistory : [];
       update(sample.sampleId, { analysis: newResults[0], analysisHistory: [...newResults, ...prevHistory] });
       setMessage(`Analysis completed for ${newResults.length} image${newResults.length === 1 ? '' : 's'}. Results are experimental and require expert review.`);
     } catch (error) {
+      if (requestId !== analysisJob.current) return;
       setMessage(error instanceof TypeError ? 'The research AI backend could not be reached. Start the local backend and try again.' : error.message);
     } finally {
-      setRunning(false);
+      if (requestId === analysisJob.current) setRunning(false);
     }
   }
   const history = Array.isArray(sample?.analysisHistory) ? sample.analysisHistory : [];
   const activeAnalysis = sample?.analysis && !sample.analysis.demo ? sample.analysis : null;
-  const boxCandidates = showBoxes && activeAnalysis?.candidates && activeAnalysis.image_width && activeAnalysis.image_height
-    ? activeAnalysis.candidates.filter(c => boxFilter === 'both' ? (c.Morphology === 'Elongated' || c.Morphology === 'Circular') : c.Morphology === 'Elongated')
-    : [];
-  return <div className="lab-page"><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><DemoNote /><div className="lab-warning">{tr('Research prototype only. Results are experimental, not a diagnosis, and require expert review.')}</div><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG or PNG · up to 10 MB each · single or multiple images')}</span><input type="file" accept="image/png,image/jpeg" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{preview && boxCandidates.length > 0 && <svg viewBox={`0 0 ${activeAnalysis.image_width} ${activeAnalysis.image_height}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 2 }} aria-label={tr('Detected RBC bounding boxes')}>{boxCandidates.map(c => { const size = Number(c['Crop Size']) || 48; const half = size / 2; const x = Number(c.X) - half; const y = Number(c.Y) - half; const isNormal = c.Morphology === 'Circular'; const color = isNormal ? '#16a34a' : '#dc2626'; const conf = c['Morphology Score (%)'] != null ? ` ${Math.round(c['Morphology Score (%)'])}%` : ''; const label = `${isNormal ? 'Normal' : 'Sickle Shape'}${conf}`; return <g key={c['Cell ID']}><rect x={x} y={y} width={size} height={size} fill="none" stroke={color} strokeWidth={Math.max(2, activeAnalysis.image_width / 260)} /><text x={x} y={Math.max(14, y - 4)} fill={color} fontSize={Math.max(12, activeAnalysis.image_width / 48)} fontWeight="700">{label}</text></g>; })}</svg>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '8px', fontSize: '0.8rem' }}><label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}><input type="checkbox" checked={showBoxes} onChange={e => setShowBoxes(e.target.checked)} />{tr('Show bounding boxes')}</label><select value={boxFilter} onChange={e => setBoxFilter(e.target.value)} aria-label={tr('Bounding box filter')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.78rem' }}><option value="sickle">{tr('Sickle Shape only')}</option><option value="both">{tr('Normal + Sickle Shape')}</option></select><span style={{ display: 'inline-flex', gap: '10px', flexWrap: 'wrap' }}>{boxFilter === 'both' && <strong style={{ color: '#16a34a' }}>■ {tr('Normal')}</strong>}<strong style={{ color: '#dc2626' }}>■ {tr('Sickle Shape')}: {boxCandidates.filter(c => c.Morphology === 'Elongated').length}</strong></span></div>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button><p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / Sickle Shape:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
+  return <div className="lab-page"><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><DemoNote /><div className="lab-warning">{tr('Research prototype only. Results are experimental, not a diagnosis, and require expert review.')}</div><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG or PNG · up to 10 MB each · single or multiple images')}</span><input type="file" accept="image/png,image/jpeg" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button><p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
 }
 
 function LabResults() {

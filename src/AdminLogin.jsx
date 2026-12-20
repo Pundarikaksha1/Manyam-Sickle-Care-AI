@@ -103,11 +103,11 @@ export default function AdminLogin({role,roles,form}){
         <p className="admin-login-subtitle"><span/>{tr('Secure access to Manyam SickleCare AI')}<span/></p>
 
         <form onSubmit={form.submit} className="admin-login-form">
-          <StaffCredentials form={form} prefix="admin" emailLabel="Admin username"/>
+          <StaffCredentials form={form} prefix="admin" emailLabel="Administrator username"/>
           <div className="admin-form-options">
             <label>
               <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
-              {tr('Remember email')}
+              {tr('Remember username')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot password?')}</button>
           </div>
@@ -138,7 +138,7 @@ export default function AdminLogin({role,roles,form}){
         {help==='passkey'
           ?<><Fingerprint size={38}/><p>{tr('Use your administrator email and password to sign in.')}</p></>
           :<><Headset size={34}/><p>{tr('Contact your system administrator for password assistance or account access.')}</p></>}
-        <p className="admin-help-note">{tr('Remember email fills in your email address on this device.')}</p>
+        <p className="admin-help-note">{tr('Remember username fills in your username on this device.')}</p>
       </div>
     </Modal>}
   </div>;

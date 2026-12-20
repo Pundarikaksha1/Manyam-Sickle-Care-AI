@@ -134,7 +134,7 @@ export default function LabLogin({ role, roles, form }) {
           <div className="lab-form-options">
             <label>
               <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
-              {tr('Remember email')}
+              {tr('Remember username')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot password?')}</button>
           </div>

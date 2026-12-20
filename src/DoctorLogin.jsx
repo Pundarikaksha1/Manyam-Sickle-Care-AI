@@ -141,11 +141,11 @@ export default function DoctorLogin({ role, roles, form }) {
         </div>
 
         <form onSubmit={form.submit} className="doctor-login-form">
-          <StaffCredentials form={form} prefix="doctor" emailLabel="Doctor username"/>
+          <StaffCredentials form={form} prefix="doctor" emailLabel="Clinical username"/>
           <div className="doctor-form-options">
             <label>
               <input type="checkbox" checked={form.remember} onChange={form.changeRemember}/>
-              {tr('Remember email')}
+              {tr('Remember username')}
             </label>
             <button type="button" onClick={()=>setHelp('password')}>{tr('Forgot Password?')}</button>
           </div>

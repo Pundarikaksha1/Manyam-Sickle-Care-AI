@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { ChevronRight, Hospital, LockKeyhole, LogOut, Microscope, ShieldCheck, Stethoscope, Users } from 'lucide-react';
+import { ChevronRight, Hospital, LockKeyhole, LogOut, Microscope, ShieldCheck, Stethoscope, Users, X } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Modal } from './community/shared';
 import { useI18n } from './i18n';
 import { ADMIN_ROLE, useAuth as useLocalAuth } from './supabaseAuth';
 import './auth.css';
@@ -14,7 +16,7 @@ import StaffLogin from './StaffLogin';
 
 export { AuthProvider } from './supabaseAuth';
 
-const common = ['/blood-report', '/dashboard', '/awareness', '/genetics', '/emergency', '/settings', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
+const common = ['/blood-report', '/dashboard', '/genetics', '/emergency', '/settings', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
 export const roles = [{
   id: 'asha',
   name: 'ASHA worker',
@@ -77,7 +79,7 @@ export const roles = [{
   initials: 'AD',
   title: 'Connect teams. Strengthen community care.',
   description: 'Review programme activity, coordinate outreach and oversee the sample workspace.',
-  paths: ['/dashboard', '/staff-management', '/village-monitoring', '/camps', '/reports', '/map', '/settings', '/lifemap', '/accessibility', '/awareness', '/genetics', '/emergency', '/health-kiosk', '/history', '/analytics'],
+  paths: ['/dashboard', '/staff-management', '/village-monitoring', '/camps', '/reports', '/map', '/settings', '/lifemap', '/accessibility', '/genetics', '/emergency', '/health-kiosk', '/history', '/analytics'],
   stats: [['2,840', 'Screenings completed'], ['24', 'Villages connected'], ['12', 'Healthcare teams']],
   actions: [['Community overview', 'Explore synthetic programme trends and activity.', '/dashboard'], ['Coordinate medical camps', 'Plan sample outreach with care teams.', '/camps'], ['Explore village coverage', 'Review aggregated synthetic coverage.', '/map']]
 }];
@@ -105,7 +107,7 @@ export function canAccess(role, path) {
   return Boolean(role?.paths.includes(path));
 }
 
-export const publicPaths = ['/awareness', '/genetics', '/emergency', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
+export const publicPaths = ['/genetics', '/emergency', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
 
 export function AccessGate({ children }) {
   const { tr } = useI18n();
@@ -128,7 +130,12 @@ export function AccessGate({ children }) {
 
 export function LoginEntry() {
   const location = useLocation();
-  return <Navigate to="/login/asha" state={location.state} replace />;
+  const auth = useAuth();
+  const requestedPath = location.state?.from?.pathname;
+  const matchingRoles = requestedPath ? roles.filter(role => role.paths.includes(requestedPath)) : [];
+  const exclusiveRole = matchingRoles.length === 1 ? matchingRoles[0].id : null;
+  const targetRole = auth.mfa?.roleId || exclusiveRole || (requestedPath ? 'admin' : 'asha');
+  return <Navigate to={'/login/' + targetRole} state={location.state} replace />;
 }
 
 export function RoleLogin() {
@@ -140,7 +147,24 @@ export function RoleLogin() {
 
   const requested = location.state?.from;
   const destination = canAccess(auth.role, requested?.pathname) ? requested : '/dashboard';
-  return <StaffLogin key={role.id} Portal={loginPages[role.id]} role={role} roles={roles} auth={auth} destination={destination} />;
+  return <><StaffLogin key={role.id} Portal={loginPages[role.id]} role={role} roles={roles} auth={auth} destination={destination} />{auth.mfa && <AuthMfaStep auth={auth} />}</>;
+}
+
+function AuthMfaStep({ auth }) {
+  const { tr } = useI18n();
+  const [code, setCode] = useState('');
+  const setup = auth.mfa.mode === 'setup';
+  return <Modal title={setup ? 'Set up your authenticator' : 'Verify your sign-in'} onClose={auth.cancelMfa}>
+    {setup && <p>{tr('Set up an authenticator app to get your six-digit sign-in codes.')}</p>}
+    {setup && !auth.mfa.revealed ? <button type="button" className="btn" onClick={auth.revealMfaSetup}>{tr('Set up authenticator')}</button> : <>
+      {setup && <div className="authenticator-setup" title={tr('Authenticator setup QR code')}><QRCodeSVG value={auth.mfa.uri} title={tr('Authenticator setup QR code')} size={190}/><p>{tr('Scan this QR code in your authenticator app, or enter the setup key manually.')}</p><p><strong>{tr('Setup key')}</strong>: <code>{auth.mfa.secret}</code></p></div>}
+      <form onSubmit={event => { event.preventDefault(); auth.verifyMfa(code); }}>
+        <label className="field"><span>{tr('Six-digit authenticator code')}</span><input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required /></label>
+        {auth.authError && <p className="login-error" role="alert">{tr(auth.authError)}</p>}
+        <div className="form-actions"><button type="button" className="btn secondary" onClick={auth.cancelMfa}><X size={17}/>{tr('Cancel sign-in')}</button><button type="submit" className="btn" disabled={auth.signingIn || code.length !== 6}>{tr(auth.signingIn ? 'Verifying code…' : 'Verify code')}</button></div>
+      </form>
+    </>}
+  </Modal>;
 }
 
 export function RoleDashboard() {

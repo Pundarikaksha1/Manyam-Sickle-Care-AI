@@ -18,6 +18,15 @@ REPORTS_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 _db_lock = threading.Lock()
 
 
+def _is_stored_report_path(path: Path) -> bool:
+    """Return whether a resolved path is contained by the report directory."""
+    try:
+        path.resolve().relative_to(REPORTS_STORAGE_DIR)
+        return True
+    except ValueError:
+        return False
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -30,6 +39,13 @@ def _connect() -> sqlite3.Connection:
 
 
 def _derive_prediction_category(payload: dict[str, Any]) -> str:
+    final_result = payload.get("final_result")
+    if final_result not in {"INCONCLUSIVE", "ANALYSIS_FAILED", "POSITIVE", "NEGATIVE"}:
+        return "Legacy output (unvalidated)"
+    if final_result in {"INCONCLUSIVE", "ANALYSIS_FAILED"}:
+        return final_result.replace("_", " ").title()
+    if final_result in {"POSITIVE", "NEGATIVE"}:
+        return final_result.title()
     detected = int(payload.get("detected_candidates") or 0)
     classified = int(payload.get("classified_candidates") or 0)
     if detected == 0 or classified == 0:
@@ -616,7 +632,7 @@ def save_report_metadata(
     report_id = str(uuid.uuid4())
     generated_at = _utc_now()
     resolved = file_path.resolve()
-    if not str(resolved).startswith(str(REPORTS_STORAGE_DIR)):
+    if not _is_stored_report_path(resolved):
         raise ValueError("Report path must stay inside generated_reports directory")
 
     with _db_lock, _connect() as conn:
@@ -701,6 +717,6 @@ def get_report_by_id(report_id: str) -> dict[str, Any] | None:
         return None
     rec = dict(row)
     resolved = Path(rec["file_path"]).resolve()
-    if not str(resolved).startswith(str(REPORTS_STORAGE_DIR)) or not resolved.is_file():
+    if not _is_stored_report_path(resolved) or not resolved.is_file():
         return None
     return rec

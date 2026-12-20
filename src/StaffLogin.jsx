@@ -12,7 +12,7 @@ function rememberedEmail(key) {
 }
 
 export default function StaffLogin({ Portal, role, roles, auth, destination }) {
-  const rememberKey = `manyam-${role.id}-email`;
+  const rememberKey = `manyam-${role.id}-username`;
   const [email, setEmail] = useState(() => rememberedEmail(rememberKey));
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -26,7 +26,7 @@ export default function StaffLogin({ Portal, role, roles, auth, destination }) {
     }
   }, [verifiedEmail, remember, rememberKey]);
 
-  const disabled = auth.loading || auth.signOutPending || !auth.signInAvailable;
+  const disabled = auth.loading || !auth.signInAvailable;
   const progress = auth.signingOut ? 'Signing out…' : submitted.current ? 'Signing in…' : 'Verifying your session…';
 
   function submit(event) {
@@ -59,7 +59,7 @@ export default function StaffLogin({ Portal, role, roles, auth, destination }) {
   const form = {
     disabled, loading: auth.loading, progress, submit,
     email, setEmail: updateEmail, password, setPassword: updatePassword, visible, setVisible, remember, changeRemember,
-    error: auth.authError, retrySignOut: auth.signOutPending && !auth.signingOut ? auth.signOut : null
+    error: auth.mfa ? '' : auth.authError, retrySignOut: auth.signOutPending && !auth.signingOut ? auth.signOut : null
   };
   return <>
     <Portal role={role} roles={roles} form={form} />

@@ -112,7 +112,7 @@ function Dashboard() {
           {urgentQueue.slice(0, 3).map(item => (
             <Link className="doctor-list-row" key={item.analysis_id} to={`/history?id=${encodeURIComponent(item.analysis_id)}`} style={{ background: '#ffffff', border: '1px solid #fecaca' }}>
               <span>
-                <strong style={{ color: '#991b1b' }}>{item.image_name} · {item.prediction_category || `${item.elongated_count || 0} ${tr('Sickle Shape')}`}</strong>
+                <strong style={{ color: '#92400e' }}>{item.image_name} · {item.prediction_category || `${item.elongated_count || 0} ${tr('CNN elongated candidates (provisional)')}`}</strong>
                 <small>{tr('Patient ID')}: {item.patient_id || 'N/A'} · {tr('Sample')}: {item.sample_id || 'N/A'} · <code>{item.analysis_id.slice(0, 8)}</code></small>
               </span>
               <span className="doctor-status caution">{tr('Urgent Review')}</span>

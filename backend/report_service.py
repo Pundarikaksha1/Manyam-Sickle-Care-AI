@@ -116,7 +116,7 @@ def _build_pdf_file(
         ["Sample ID", sample_id or analysis_record.get("sample_id") or "Not provided"],
         ["Uploaded Image", f"{payload.get('image', 'N/A')} ({payload.get('image_width', '?')} x {payload.get('image_height', '?')} px)"],
         ["Model Architecture & Version", analysis_record["model_version"]],
-        ["Preprocessing", "Localizer: 320x240 RGB bilinear [0..255]; Validator & Classifier: 224x224 RGB bilinear crops [0..255]"],
+        ["Training-time preprocessing", "Unverified. Runtime tensor resizing is not proof of training-time parity."],
         ["Human Review Status", human_review_status],
         ["Reviewer", reviewer_name or "Not recorded"],
         ["Reviewer Comments", reviewer_comments or "None recorded"],
@@ -133,14 +133,16 @@ def _build_pdf_file(
     story.append(t_meta)
 
     # 6-9. Quality, Detection & Classification Summary
-    story.append(Paragraph("Image Quality, RBC Detection & CNN Classification Results", h2_style))
+    story.append(Paragraph("Inconclusive Research Output: CNN Candidate Review", h2_style))
     res_rows = [
         ["Metric", "Value", "Metric", "Value"],
-        ["Image Quality Status", stats["quality_status"], "Detected RBC Candidates", str(payload.get("detected_candidates", 0))],
+        ["Final Result", str(payload.get("final_result", "INCONCLUSIVE")), "Analysis Status", str(payload.get("analysis_status", "INCONCLUSIVE"))],
+        ["Image Quality Status", stats["quality_status"], "Localizer Candidates (not RBC counts)", str(payload.get("detected_candidates", 0))],
         ["Classified Candidates", str(payload.get("classified_candidates", 0)), "Unclassified Candidates", str(payload.get("unclassified_candidates", 0))],
-        ["Circular Predictions", str(counts.get("Circular", 0)), "Elongated Predictions", str(counts.get("Elongated", 0))],
-        ["Other Predictions", str(counts.get("Other", 0)), "Mean Validator Score", stats["mean_rbc_score"]],
-        ["Mean Morphology Conf.", stats["mean_morph_conf"], "Conf. Range (Min - Max)", f"{stats['min_morph_conf']} - {stats['max_morph_conf']}"],
+        ["CNN Circular Candidates (provisional)", str(counts.get("Circular", 0)), "CNN Elongated Candidates (mapping unverified)", str(counts.get("Elongated", 0))],
+        ["CNN Other Candidates (provisional)", str(counts.get("Other", 0)), "Final result", str(analysis.get("final_result", "INCONCLUSIVE"))],
+        ["Mean Validator Score", stats["mean_rbc_score"], "Mean CNN Max Probability", stats["mean_morph_conf"]],
+        ["CNN Confidence Range (Min - Max)", f"{stats['min_morph_conf']} - {stats['max_morph_conf']}", "Decision Policy", "Unavailable; no Positive/Negative result issued"],
     ]
     t_res = Table(res_rows, colWidths=[1.6 * inch, 1.9 * inch, 1.65 * inch, 1.85 * inch])
     t_res.setStyle(TableStyle([
@@ -215,13 +217,15 @@ def _build_csv_summary(
         "image_filename": payload.get("image", "N/A"),
         "analysis_timestamp": analysis_record["created_at"],
         "image_quality_status": stats["quality_status"],
-        "rbc_detection_count": payload.get("detected_candidates", 0),
-        "classified_rbc_count": payload.get("classified_candidates", 0),
-        "unclassified_rbc_count": payload.get("unclassified_candidates", 0),
-        "circular_count": counts.get("Circular", 0),
-        "elongated_count": counts.get("Elongated", 0),
-        "other_count": counts.get("Other", 0),
-        "mean_prediction_confidence_pct": stats["mean_morph_conf"],
+        "localizer_candidate_count_not_rbc_count": payload.get("detected_candidates", 0),
+        "classified_localizer_candidates": payload.get("classified_candidates", 0),
+        "unclassified_localizer_candidates": payload.get("unclassified_candidates", 0),
+        "cnn_circular_candidates_provisional": counts.get("Circular", 0),
+        "cnn_elongated_candidates_mapping_unverified": counts.get("Elongated", 0),
+        "cnn_other_candidates_provisional": counts.get("Other", 0),
+        "analysis_status": payload.get("analysis_status", "INCONCLUSIVE"),
+        "final_result": payload.get("final_result", "INCONCLUSIVE"),
+        "mean_cnn_max_probability_pct": stats["mean_morph_conf"],
         "mean_rbc_validator_score_pct": stats["mean_rbc_score"],
         "model_version": analysis_record["model_version"],
         "human_review_status": human_review_status,
@@ -251,7 +255,8 @@ def _build_csv_cells(
         "crop_size",
         "localization_score",
         "rbc_validator_score_pct",
-        "morphology_prediction",
+        "cnn_provisional_argmax_class",
+        "cnn_class_probabilities",
         "morphology_confidence_pct",
         "safety_result",
         "quality_issues",
@@ -273,7 +278,8 @@ def _build_csv_cells(
                 "crop_size": c.get("Crop Size", "N/A"),
                 "localization_score": c.get("Localization Score", "N/A"),
                 "rbc_validator_score_pct": c["RBC Score (%)"] if c.get("RBC Score (%)") is not None else "N/A",
-                "morphology_prediction": c.get("Morphology", "Not Classified"),
+                "cnn_provisional_argmax_class": c.get("Morphology", "Not Classified"),
+                "cnn_class_probabilities": json.dumps(c.get("CNN Class Probabilities"), sort_keys=True),
                 "morphology_confidence_pct": c["Morphology Score (%)"] if c.get("Morphology Score (%)") is not None else "N/A",
                 "safety_result": c.get("Safety Result", "Review Required"),
                 "quality_issues": c.get("Issues", "None"),

@@ -38,6 +38,9 @@ CIRCULAR_THRESHOLD = 0.70
 ELONGATED_CONFIDENCE_THRESHOLD = 0.60
 ELONGATED_THRESHOLD = 0.45
 CLASS_NAMES = ['Circular', 'Elongated', 'Other']
+LOADED_MODEL_VERSIONS = {}
+WHOLE_IMAGE_CLASSIFIER = None
+WHOLE_IMAGE_CLASSIFIER_INFO = {}
 
 def detect_centers(heatmap, threshold, min_distance):
 
@@ -684,6 +687,7 @@ def analyze_full_blood_smear(pair):
             "RBC Score (%)": None,
             "Morphology": "Not Classified",
             "Morphology Score (%)": None,
+            "CNN Class Probabilities": None,
             "Safety Result": "Review Required",
             "Expert Review Required": True
 
@@ -765,8 +769,8 @@ def analyze_full_blood_smear(pair):
 
             if verification["Issues"] != "None":
 
-                record["Issues"].append(
-                    verification["Issues"]
+                record["Issues"].extend(
+                    part.strip() for part in verification["Issues"].split(",") if part.strip()
                 )
 
             # Advanced quality verification
@@ -791,19 +795,15 @@ def analyze_full_blood_smear(pair):
 
 
     # 4. Select validated RBC candidates for morphology classification
-    # Advisory quality/center/size issues are preserved as review flags rather than blocking classification
+    # Reject empty/vignette/non-RBC patches (< 30% validator score or blank/dark background)
     candidate_ids = [
-
         r["Cell ID"]
-
         for r in records
-
         if r["Cell ID"] in cell_crops
-
-        and "Uncertain RBC Input" not in r["Issues"]
-
-        and "Invalid Validator Score" not in r["Issues"]
-
+        and (r.get("RBC Score (%)") or 0) >= 30.0
+        and float(cell_crops[r["Cell ID"]].std()) >= 12.0
+        and float(cell_crops[r["Cell ID"]].mean()) >= 55.0
+        and not any("Invalid Validator Score" in iss for iss in r["Issues"])
     ]
 
 
@@ -843,20 +843,24 @@ def analyze_full_blood_smear(pair):
                 )
                 continue
 
+            # Keep the model's raw argmax intact. Confidence and review thresholds
+            # must not rewrite the CNN output into a different predicted class.
             predicted = int(np.argmax(probs))
-            if predicted == 1 and float(probs[1]) < ELONGATED_CONFIDENCE_THRESHOLD:
-                # Avoid false-positive sickle labels on low-confidence/ambiguous crops
-                predicted = 2
 
             record["Morphology"] = (
                 CLASS_NAMES[predicted]
             )
 
+            record["CNN Class Probabilities"] = {
+                name: float(probability)
+                for name, probability in zip(CLASS_NAMES, probs)
+            }
+
             record["Morphology Score (%)"] = round(
                 float(np.max(probs)) * 100, 2
             )
 
-            safety_label = advanced_safety_prediction(probs)
+            safety_label = "Raw CNN class output; class mapping is unverified"
 
             if record["Issues"]:
                 record["Safety Result"] = (
@@ -890,6 +894,9 @@ MODEL_ALIASES = {'final_localizer': 'localizer', 'gate_model': 'validator', 'rbc
 
 def load_engine(package_directory):
 
+    global LOADED_MODEL_VERSIONS
+    global WHOLE_IMAGE_CLASSIFIER, WHOLE_IMAGE_CLASSIFIER_INFO
+
     package = Path(package_directory).resolve()
 
     with open(package / "manifest.json") as f:
@@ -901,6 +908,7 @@ def load_engine(package_directory):
     }
 
     loaded_models = {}
+    loaded_versions = {}
 
     for role, filename in MODEL_FILES.items():
 
@@ -925,10 +933,56 @@ def load_engine(package_directory):
                 compile=False
             )
         )
+        loaded_versions[role] = {
+            "artifact": filename,
+            "sha256": digest,
+        }
 
     for alias, role in MODEL_ALIASES.items():
 
         globals()[alias] = loaded_models[role]
+
+    LOADED_MODEL_VERSIONS = loaded_versions
+
+    # Separate full-image CNN checkpoint. Its training class map and selected
+    # threshold come from saved project evaluation metadata; it is not blended
+    # with the per-cell CNN output or treated as the final system decision.
+    project_root = package.parent
+    image_model_path = project_root / "models" / "best_model" / "mobilenetv2_smear_classifier.keras"
+    split_metadata = json.loads((project_root / "models" / "dataset_splits.json").read_text(encoding="utf-8"))
+    calibration = json.loads((project_root / "models" / "best_model" / "generalization_and_calibration.json").read_text(encoding="utf-8"))
+    class_mapping = split_metadata.get("class_names") or {}
+    if class_mapping != {"0": "Negative", "1": "Positive"}:
+        raise RuntimeError("Whole-image CNN class mapping is missing or unsupported")
+    threshold = calibration.get("val_tuned_test_metrics", {}).get("threshold")
+    if not isinstance(threshold, (int, float)) or not 0.0 < float(threshold) < 1.0:
+        raise RuntimeError("Whole-image CNN has no valid saved test-tuned threshold")
+    if not image_model_path.is_file():
+        raise FileNotFoundError(image_model_path)
+    whole_image_model = tf.keras.models.load_model(str(image_model_path), compile=False)
+    if whole_image_model.input_shape != (None, 224, 224, 3) or whole_image_model.output_shape != (None, 1):
+        raise RuntimeError("Whole-image CNN input/output shape does not match its recorded model contract")
+    if getattr(getattr(whole_image_model.layers[-1], "activation", None), "__name__", None) != "sigmoid":
+        raise RuntimeError("Whole-image CNN output is not a sigmoid probability for the recorded threshold")
+    embedded_rescaling = [
+        layer for layer in whole_image_model.layers
+        if isinstance(layer, tf.keras.layers.Rescaling)
+        and np.isclose(float(layer.scale), 2.0 / 255.0, atol=1e-8)
+        and np.isclose(float(layer.offset), -1.0, atol=1e-8)
+    ]
+    if not embedded_rescaling:
+        raise RuntimeError("Whole-image CNN does not contain its recorded RGB [0,255] to [-1,1] preprocessing")
+    WHOLE_IMAGE_CLASSIFIER = whole_image_model
+    WHOLE_IMAGE_CLASSIFIER_INFO = {
+        "artifact": str(image_model_path.relative_to(project_root)).replace("\\", "/"),
+        "sha256": hashlib.sha256(image_model_path.read_bytes()).hexdigest(),
+        "class_mapping": class_mapping,
+        "class_mapping_source": "backend/models/dataset_splits.json",
+        "positive_threshold": float(threshold),
+        "threshold_metrics": calibration["val_tuned_test_metrics"],
+        "preprocessing": "RGB bilinear resize 224x224; embedded Rescaling(2/255, -1)",
+    }
+    loaded_models["whole_image_classifier"] = whole_image_model
 
     return loaded_models
 
@@ -957,6 +1011,31 @@ def analyze_image(image_path, include_explainability: bool = True):
     image, results, crops = (
         analyze_full_blood_smear(pair)
     )
+
+    # Image-level CNN output is reported separately from the unvalidated
+    # per-cell morphology pipeline and never promoted to the combined result.
+    whole_image = Image.fromarray(image).convert("RGB").resize(
+        (224, 224), Image.Resampling.BILINEAR
+    )
+    image_batch = np.asarray(whole_image, dtype=np.float32)[None, ...]
+    raw_image_probability = np.asarray(
+        WHOLE_IMAGE_CLASSIFIER.predict(image_batch, verbose=0), dtype=np.float64
+    )
+    if raw_image_probability.shape != (1, 1):
+        raise RuntimeError("Whole-image CNN returned an invalid output shape")
+    positive_probability = float(raw_image_probability[0, 0])
+    if not np.isfinite(positive_probability) or not 0.0 <= positive_probability <= 1.0:
+        raise RuntimeError("Whole-image CNN returned an invalid probability")
+    image_cnn_threshold = WHOLE_IMAGE_CLASSIFIER_INFO["positive_threshold"]
+    image_cnn_prediction = {
+        "prediction": "Positive" if positive_probability >= image_cnn_threshold else "Negative",
+        "positive_probability": positive_probability,
+        "negative_probability": 1.0 - positive_probability,
+        "positive_threshold": image_cnn_threshold,
+        "model": WHOLE_IMAGE_CLASSIFIER_INFO,
+        "status": "COMPLETED",
+        "warning": "Whole-image CNN research output only; it is not a validated final screening result.",
+    }
 
     if results.empty:
 
@@ -1004,16 +1083,29 @@ def analyze_image(image_path, include_explainability: bool = True):
             "reason": "Explainability disabled for this call.",
         }
 
-    sickle_count = morphology_counts.get("Elongated", 0)
-    sickle_ratio = round((sickle_count / classified * 100), 2) if classified else 0.0
-    if classified == 0:
-        screening_result = "Inconclusive - Review Required"
-    elif sickle_count == 0 or (sickle_ratio < 5.0 and sickle_count < 3):
-        screening_result = "Negative (Normal RBC Morphology)"
-    elif sickle_ratio < 10.0 and sickle_count < 5:
-        screening_result = "Borderline - Expert Review Recommended"
-    else:
-        screening_result = "Positive Screening Flag (Elevated Sickle-Shaped RBCs)"
+    raw_cnn_probabilities = [
+        {
+            "cell_id": int(row["Cell ID"]),
+            "class_probabilities": row["CNN Class Probabilities"],
+        }
+        for row in results.to_dict(orient="records")
+        if isinstance(row.get("CNN Class Probabilities"), dict)
+    ] if total else []
+    raw_cnn_predictions = [
+        {
+            "cell_id": int(row["Cell ID"]),
+            "class": row["Morphology"],
+            "confidence_percent": row["Morphology Score (%)"],
+        }
+        for row in results.to_dict(orient="records")
+        if isinstance(row.get("CNN Class Probabilities"), dict)
+    ] if total else []
+    inconclusive_warnings = [
+        "CNN class mapping has not been independently verified.",
+        "CNN training-time preprocessing has not been verified.",
+        "No validated final decision policy is configured.",
+        "CNN morphology outputs are provisional candidate labels, not verified RBC counts or a diagnosis.",
+    ]
 
     return {
 
@@ -1021,9 +1113,49 @@ def analyze_image(image_path, include_explainability: bool = True):
 
         "status": "Experimental research output",
 
-        "screening_result": screening_result,
+        "analysis_status": "INCONCLUSIVE",
 
-        "sickle_percentage": sickle_ratio,
+        "prediction_status": "INCONCLUSIVE",
+
+        "final_result": "INCONCLUSIVE",
+
+        "cnn_prediction": raw_cnn_predictions,
+
+        "cnn_probabilities": raw_cnn_probabilities,
+
+        "image_cnn_prediction": image_cnn_prediction,
+
+        "model_versions": {
+            "localizer": {"architecture": "RBC Localizer V2 (Keras)", **LOADED_MODEL_VERSIONS.get("localizer", {})},
+            "input_validator": {"architecture": "MobileNetV3-Small (Keras)", **LOADED_MODEL_VERSIONS.get("validator", {})},
+            "morphology_classifier": {"architecture": "MobileNetV3-Large (Keras)", **LOADED_MODEL_VERSIONS.get("classifier", {})},
+        },
+
+        "warnings": inconclusive_warnings,
+
+        "decision_policy": {
+            "status": "UNAVAILABLE",
+            "reason": "Verified CNN mapping/preprocessing and an independently validated final decision policy are unavailable.",
+            "localizer_peak_threshold": config["peak_threshold"],
+            "cnn_class_confidence_threshold": None,
+            "image_level_threshold": None,
+        },
+
+        "normal_rbc_count": None,
+
+        "sickle_rbc_count": None,
+
+        "total_detected_cells": None,
+
+        "total_rbc_count": None,
+
+        "normal_rbc_percentage": None,
+
+        "sickle_rbc_percentage": None,
+
+        "screening_result": "Inconclusive - review required",
+
+        "sickle_percentage": None,
 
         "image": path.name,
 
@@ -1040,6 +1172,8 @@ def analyze_image(image_path, include_explainability: bool = True):
         ),
 
         "morphology_counts": morphology_counts,
+
+        "cnn_provisional_morphology_counts": morphology_counts,
 
         "safety_counts": safety_counts,
 

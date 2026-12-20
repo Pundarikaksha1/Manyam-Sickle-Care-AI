@@ -1,0 +1,38 @@
+{
+  "input": 569,
+  "kept": 558,
+  "kept_per_class": {
+    "Positives": 416,
+    "Negatives": 142
+  },
+  "unique_fields": 225,
+  "fields_per_class": {
+    "Negatives": 78,
+    "Positives": 147
+  },
+  "largest_field_group": 17,
+  "quarantined": {
+    "annotation boxes reveal label": [
+      "Positives/155.jpg",
+      "Positives/35.jpg"
+    ],
+    "exact duplicate": [
+      "Negatives/N_50.jpg",
+      "Negatives/N_51.jpg"
+    ],
+    "same field has both labels": [
+      "Negatives/N_52.jpg",
+      "Negatives/N_53.jpg",
+      "Negatives/N_54.jpg",
+      "Positives/182.jpg",
+      "Positives/208.jpg",
+      "Positives/355.jpg",
+      "Positives/366.jpg"
+    ]
+  },
+  "pairs_by_inliers": {
+    "9-14 (not merged)": 33,
+    "15-29": 23,
+    "30+": 591
+  }
+}

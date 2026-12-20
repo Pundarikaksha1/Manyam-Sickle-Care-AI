@@ -41,9 +41,10 @@ def _load_model_performance_records() -> dict[str, Any]:
 
     test_counts = (splits.get("counts") or {}).get("test") or {}
     dataset_split = (
-        f"Held-out test split ({test_counts.get('total', 85)} images: "
-        f"{test_counts.get('Negative', 21)} Negative, {test_counts.get('Positive', 64)} Positive)"
-        if test_counts else "Held-out test split"
+        f"Held-out test split ({test_counts['total']} images: "
+        f"{test_counts['Negative']} Negative, {test_counts['Positive']} Positive)"
+        if all(key in test_counts for key in ("total", "Negative", "Positive"))
+        else "Held-out test split metadata unavailable"
     )
     eval_date = "2026-12-16"
 

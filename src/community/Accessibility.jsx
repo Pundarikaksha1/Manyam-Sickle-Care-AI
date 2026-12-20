@@ -30,7 +30,6 @@ export const visualServices=[
  {id:'emergency',title:'Emergency assistance',description:'Urgent-care information',Icon:Activity,path:'/emergency',words:['emergency','అత్యవసర']},
  {id:'medicine',title:'Medicine reminders',description:'Existing prescriptions only',Icon:Pill,words:['medicine','reminder','మందు','జ్ఞాపకం']},
  {id:'navigation',title:'Healthcare navigation',description:'Explore LifeMap',Icon:Map,path:'/lifemap',words:['map','village','పటం','గ్రామ']},
- {id:'education',title:'Health education',description:'Learn and listen',Icon:BookOpen,path:'/awareness',words:['education','learn','అవగాహన','విద్య']}
 ];
 export default function AccessibilityPage(){const{notify}=useApp();const{tr,lang}=useI18n(),a=useAccessibility(),store=useCommunity(),navigate=useNavigate();const[selected,setSelected]=useState(null),[settings,setSettings]=useState(false),[message,setMessage]=useState(''),[listening,setListening]=useState(false),[transcript,setTranscript]=useState(''),[med,setMed]=useState(false);const recognition=useRef(null);const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  useEffect(()=>()=>{recognition.current?.abort();a.stop()},[lang]);

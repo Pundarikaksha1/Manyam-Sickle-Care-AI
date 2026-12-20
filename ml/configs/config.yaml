@@ -1,0 +1,47 @@
+# All paths are relative to the ml/ folder.
+seed: 42
+paths:
+  raw_dataset: "../dataset/archive (2)"     # read-only, never modified
+  processed: dataset/processed
+  splits: dataset/splits
+  results: results
+  checkpoints: models/checkpoints
+  final: models/final
+  logs: logs
+data:
+  # folder name -> label name; order defines the numeric label
+  classes: {Negatives: negative, Positives: positive}
+  positive_class: positive
+  extensions: [.jpg, .jpeg, .png, .bmp, .tif, .tiff]
+cleaning:
+  field_match_min_inliers: 15   # SIFT+RANSAC inliers meaning "same microscope field"
+  # Manually confirmed: boxes drawn around sickle cells reveal the label.
+  annotated_images: [Positives/35.jpg, Positives/155.jpg]
+split: {train: 0.70, val: 0.15, test: 0.15}
+preprocessing:
+  image_size: 384
+  field_mode: square            # square = inscribed square; mask = whole circle, outside greyed
+augmentation:
+  rotation_degrees: 180
+  flip: true
+  zoom: [0.9, 1.15]
+  brightness: 0.12
+  contrast: 0.15
+  channel_gain: 0.06            # small white-balance shift (several phones were used)
+  blur_probability: 0.4
+  jpeg_probability: 0.4
+training:
+  architecture: mobilenetv2
+  batch_size: 16
+  optimizer: adam
+  head_learning_rate: 0.001
+  finetune_learning_rate: 0.0001
+  head_epochs: 6
+  finetune_epochs: 25
+  finetune_fraction: 0.5        # share of the backbone (from the top) that is unfrozen
+  dropout: 0.3
+  l2: 0.0001
+  early_stopping_patience: 7
+  lr_patience: 3
+  threads: 7
+model_version: rbc-field-v3.0.0

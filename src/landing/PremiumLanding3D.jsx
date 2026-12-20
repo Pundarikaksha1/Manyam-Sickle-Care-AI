@@ -239,7 +239,6 @@ export default function PremiumLanding3D() {
             <button type="button" onClick={() => scrollTo('key-features')}>{tr('Features')}</button>
             <button type="button" onClick={() => scrollTo('how-it-works')}>{tr('How It Works')}</button>
             <Link to="/dashboard">{tr('Dashboard')}</Link>
-            <Link to="/awareness">{tr('Resources')}</Link>
             <button type="button" onClick={() => scrollTo('footer-contact')}>{tr('Contact')}</button>
           </nav>
 

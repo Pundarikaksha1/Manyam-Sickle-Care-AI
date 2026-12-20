@@ -1,6 +1,7 @@
 import { useI18n } from "./i18n";
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { createRoot } from 'react-dom/client';
+import { jsPDF } from 'jspdf';
 import { HashRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { Activity, ArrowUpRight, Bell, Calendar, Check, ChevronRight, ChevronDown, ClipboardList, Dna, Download, Droplets, FileText, Globe, Heart, HeartPulse, LayoutDashboard, MapPin, Menu, Microscope, Moon, Plus, Search, Settings, ShieldCheck, Stethoscope, Sun, Users, Volume2, Wifi, WifiOff, X, ZoomIn, ZoomOut, Upload, Play, Pause, Phone, LogOut, Maximize, CheckCircle2, SlidersHorizontal } from 'lucide-react';
 import { patients as initialPatients, villages, sampleCamps, symptoms, download } from './data';
@@ -45,13 +46,13 @@ const BloodReportPage = React.lazy(() => import('./community/BloodReportReview')
 const CellLab = React.lazy(() => import('./CellLab'));
 const RegionalMap = React.lazy(() => import('./RegionalMap'));
 const PremiumLanding3D = React.lazy(() => import('./landing/PremiumLanding3D'));
-const nav = [['Overview', '/dashboard', LayoutDashboard], ['Patient Registration', '/registration', Users], ['Sickle Cell Screening', '/screening', HeartPulse], ['AI Blood Cell Analysis', '/analysis', Microscope], ['Laboratory Reports', '/reports', FileText], ['Blood report review', '/blood-report', ClipboardList], ['Genetic Counselling', '/genetics', Dna], ['Village Health Map', '/map', MapPin], ['Patient Monitoring', '/monitoring', Activity], ['Medical Camps', '/camps', Calendar], ['Emergency Assistance', '/emergency', Heart], ['Awareness Centre', '/awareness', Globe], ['Settings', '/settings', Settings]];
-const ashaNav = [['Dashboard overview', '/dashboard', LayoutDashboard], ['Patient registration', '/registration', Users], ['Patient records', '/patients', ClipboardList], ['Screening camps', '/camps', Calendar], ['Referrals', '/referrals', HeartPulse], ['Follow-ups', '/follow-ups', Activity]];
+const nav = [['Overview', '/dashboard', LayoutDashboard], ['Patient Registration', '/registration', Users], ['Sickle Cell Screening', '/screening', HeartPulse], ['AI Blood Cell Analysis', '/analysis', Microscope], ['Laboratory Reports', '/reports', FileText], ['Blood report review', '/blood-report', ClipboardList], ['Genetic Counselling', '/genetics', Dna], ['Village Health Map', '/map', MapPin], ['Patient Monitoring', '/monitoring', Activity], ['Medical Camps', '/camps', Calendar], ['Emergency Assistance', '/emergency', Heart], ['Settings', '/settings', Settings]];
+const ashaNav = [['Dashboard overview', '/dashboard', LayoutDashboard], ['Patient registration', '/registration', Users], ['Patient records', '/patients', ClipboardList], ['Referrals', '/referrals', HeartPulse], ['Follow-ups', '/follow-ups', Activity]];
 const labNav = [['Dashboard', '/dashboard', LayoutDashboard], ['Blood Samples', '/samples', Droplets], ['AI Analysis', '/analysis', Microscope], ['Lab Results', '/lab-results', ClipboardList], ['Reports', '/reports', FileText]];
 const doctorNav = [['Dashboard', '/dashboard', LayoutDashboard], ['Patients', '/doctor-patients', Users], ['Reports', '/reports', FileText], ['Clinical Assessment', '/clinical-assessment', Stethoscope], ['Follow-ups', '/doctor-follow-ups', Calendar]];
 const adminNav = [
   ['Dashboard', '/dashboard', LayoutDashboard], ['Staff Management', '/staff-management', Users],
-  ['Village Monitoring', '/village-monitoring', MapPin], ['Screening Camps', '/camps', Calendar],
+  ['Village Monitoring', '/village-monitoring', MapPin],
   ['Reports', '/reports', FileText],
 ];
 const phcNav = [
@@ -59,7 +60,6 @@ const phcNav = [
   ['Villages', '/phc-villages', MapPin],
   ['ASHA Workers', '/phc-asha-workers', Users],
   ['Referrals', '/phc-referrals', ClipboardList],
-  ['Screening Camps', '/phc-camps', Calendar],
 ];
 function Button({
   children,
@@ -93,7 +93,7 @@ function App() {
   const {
     role
   } = useAuth();
-  const [dark, setDark] = useState(false),
+  const [dark, setDark] = useState(() => { try { return localStorage.getItem('manyam-theme') === 'dark'; } catch { return false; } }),
     [toast, setToast] = useState(''),
     [records, setRecords] = useState(initialPatients),
     [offline, setOffline] = useState(!navigator.onLine),
@@ -111,6 +111,7 @@ function App() {
   }, [toast]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    try { localStorage.setItem('manyam-theme', dark ? 'dark' : 'light'); } catch {}
     document.documentElement.lang = lang;
     document.documentElement.style.fontSize = large ? '18px' : '16px';
     document.body.classList.toggle('low-motion', low);
@@ -251,7 +252,8 @@ function Shell() {
   } = useI18n();
   const {
     role,
-    signOut
+    signOut,
+    authError
   } = useAuth();
   const loc = useLocation(),
     {
@@ -271,7 +273,7 @@ function Shell() {
   return <div className={'workspace ' + (role?.id === 'asha' ? 'asha-workspace' : role?.id === 'lab' ? 'lab-workspace' : role?.id === 'doctor' ? 'doctor-workspace' : role?.id === 'phc' ? 'phc-workspace' : isAdmin ? 'admin-workspace' : '')}><aside className={menu ? 'sidebar open' : 'sidebar'}><Brand /><div className="workspace-label">{translateUI(role ? role.short.toUpperCase() : 'COMMUNITY KNOWLEDGE CENTRE')}</div><nav>{translateUI(workspaceNav.filter(([, path]) => role ? canAccess(role, path) : publicPaths.includes(path)).map(([name, path, Icon], i) => <React.Fragment key={path}>{translateUI(path === '/emergency' && <div className="nav-separator" />)}<Link onClick={() => setMenu(false)} className={loc.pathname === path ? 'active' : ''} to={path}><Icon size={19} /><span>{translateUI(lang === 'te' && i === 0 ? 'అవలోకనం' : name)}</span>{translateUI(path === '/analysis' && <b className="new-tag" aria-hidden="true">{translateUI("AI")}</b>)}</Link></React.Fragment>))}</nav><div className="sidebar-bottom"><ShieldCheck size={22} /><div>{translateUI("Designed for care")}<small>{translateUI("Workspace · No real patient data")}</small></div></div><Link className="logout" to="/login" onClick={role ? signOut : undefined}><LogOut size={17} /> {translateUI(role ? 'Sign out' : 'Choose your login')}</Link></aside>{translateUI(menu && <button className="scrim" onClick={() => setMenu(false)} aria-label={translateUI("Close navigation")} />)}<div className="workspace-main"><header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMenu(!menu)} aria-label={translateUI("Open navigation")}><Menu /></button><div className="breadcrumb">{translateUI("Workspace ")}<ChevronRight size={14} /><b>{translateUI(current[0])}</b></div><div className="top-actions">{isAdmin ? <Language /> : <>{translateUI(canAccess(role, '/monitoring') && <div className="global-search"><Search size={17} /><input placeholder={translateUI("Search patients, villages…")} aria-label={translateUI("Global search")} value={query} onChange={e => setQuery(e.target.value)} />{translateUI(query && <div className="search-results">{translateUI(records.filter(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())).map(p => <Link key={p.id} to="/monitoring" onClick={() => setQuery('')}>{translateUI(p.name)}<small>{translateUI(p.id)}{translateUI(" · ")}{translateUI(p.village)}</small></Link>))}{translateUI(!records.some(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())) && <p>{translateUI("No matching records")}</p>)}</div>)}</div>)}<span className={'connection ' + (offline ? 'offline' : '')}>{translateUI(offline ? <WifiOff size={15} /> : <Wifi size={15} />)}<span>{translateUI(offline ? 'Offline mode' : 'Online')}</span></span><Language /><button className="icon-btn" aria-label={translateUI("Toggle theme")} onClick={() => setDark(!dark)}>{translateUI(dark ? <Sun size={18} /> : <Moon size={18} />)}</button>{translateUI(role && <div className="notification-wrap"><button className="icon-btn" aria-label={translateUI("Notifications")} onClick={() => setNotifications(!notifications)}><Bell size={19} />{translateUI(unread && <i />)}</button>{translateUI(notifications && <div className="notification-panel"><h3>{translateUI("Notifications")}</h3><p>{translateUI("3 sample follow-ups need attention.")}</p><p>{translateUI("Araku outreach camp · 02 December")}</p><Button secondary onClick={() => {
                 setUnread(false);
                 setNotifications(false);
-              }}>{translateUI("Mark all as read")}</Button></div>)}</div>)}{translateUI(role ? <Link to="/settings" className="avatar" aria-label={translateUI("Session profile")} title={translateUI(role.name)}>{translateUI(role.initials)}</Link> : <Link className="public-session" to="/login">{translateUI("Sign in")}</Link>)}</>}</div></header>{!isAdmin && <div className="sample-banner"><ShieldCheck size={14} />{translateUI(" Workspace ")}<span>{translateUI("All patient records and clinical services are simulated.")}</span></div>}<motion.main key={loc.pathname} initial={{
+              }}>{translateUI("Mark all as read")}</Button></div>)}</div>)}{translateUI(role ? <Link to="/settings" className="avatar" aria-label={translateUI("Session profile")} title={translateUI(role.name)}>{translateUI(role.initials)}</Link> : <Link className="public-session" to="/login">{translateUI("Sign in")}</Link>)}</>}</div></header>{authError && <p className="login-error" role="alert">{translateUI(authError)}</p>}{!isAdmin && <div className="sample-banner"><ShieldCheck size={14} />{translateUI(" Workspace ")}<span>{translateUI("All patient records and clinical services are simulated.")}</span></div>}<motion.main key={loc.pathname} initial={{
         opacity: 0,
         y: 6
       }} animate={{
@@ -279,7 +281,7 @@ function Shell() {
         y: 0
       }} transition={{
         duration: .2
-      }} className="page"><React.Suspense fallback={<LoadingModule/>}><Routes><Route path="dashboard" element={role?.id === 'doctor' ? <DoctorWorkspace /> : role?.id === 'lab' ? <LabWorkspace /> : role?.id === 'asha' ? <AshaDashboard /> : role?.id === 'phc' ? <PhcWorkspace /> : isAdmin ? <AdminWorkspace /> : <RoleDashboard />} /><Route path="phc-villages" element={<PhcWorkspace view="villages" />} /><Route path="phc-asha-workers" element={<PhcWorkspace view="workers" />} /><Route path="phc-referrals" element={<PhcWorkspace view="referrals" />} /><Route path="phc-camps" element={<PhcWorkspace view="camps" />} /><Route path="staff-management" element={<AdminWorkspace view="staff" />} /><Route path="village-monitoring" element={<AdminWorkspace view="villages" />} /><Route path="patients" element={<AshaDashboard view="patients" />} /><Route path="referrals" element={<AshaDashboard view="referrals" />} /><Route path="follow-ups" element={<AshaDashboard view="followups" />} /><Route path="doctor-patients" element={<DoctorWorkspace view="patients" />} /><Route path="clinical-assessment" element={<DoctorWorkspace view="assessment" />} /><Route path="doctor-follow-ups" element={<DoctorWorkspace view="followups" />} /><Route path="samples" element={<LabWorkspace view="samples" />} /><Route path="lab-results" element={<LabWorkspace view="results" />} /><Route path="registration" element={<Registration />} /><Route path="screening" element={<Screening />} /><Route path="analysis" element={role?.id === 'lab' ? <LabWorkspace view="analysis" /> : <Analysis />} /><Route path="history" element={<AnalysisHistoryReview />} /><Route path="analytics" element={<ResearchAnalytics />} /><Route path="reports" element={role?.id === 'doctor' ? <DoctorWorkspace view="reports" /> : role?.id === 'lab' ? <LabWorkspace view="reports" /> : isAdmin ? <AdminWorkspace view="reports" /> : <Reports />} /><Route path="blood-report" element={<BloodReportPage />} /><Route path="genetics" element={<Genetics />} /><Route path="map" element={isAdmin ? <Navigate to="/village-monitoring" replace /> : <VillageMap />} /><Route path="monitoring" element={<Monitoring />} /><Route path="camps" element={isAdmin ? <AdminWorkspace view="camps" /> : <Camps />} /><Route path="emergency" element={<Emergency />} /><Route path="awareness" element={<Awareness />} /><Route path="settings" element={<Preferences />} /><Route path="accessibility" element={<AccessibilityPage/>}/><Route path="lifemap" element={<LifeMapDashboard/>}/><Route path="health-card" element={<HealthCardPage/>}/><Route path="pain-map" element={<PainMapPage/>}/><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes></React.Suspense></motion.main><div className="workspace-footer">{translateUI("Manyam SickleCare AI ")}<span>{translateUI("Thoughtfully built for healthier communities")}</span><ShieldCheck size={14} />{translateUI(" Synthetic data")}</div></div></div>;
+      }} className="page"><React.Suspense fallback={<LoadingModule/>}><Routes><Route path="dashboard" element={role?.id === 'doctor' ? <DoctorWorkspace /> : role?.id === 'lab' ? <LabWorkspace /> : role?.id === 'asha' ? <AshaDashboard /> : role?.id === 'phc' ? <PhcWorkspace /> : isAdmin ? <AdminWorkspace /> : <RoleDashboard />} /><Route path="phc-villages" element={<PhcWorkspace view="villages" />} /><Route path="phc-asha-workers" element={<PhcWorkspace view="workers" />} /><Route path="phc-referrals" element={<PhcWorkspace view="referrals" />} /><Route path="phc-camps" element={<PhcWorkspace view="camps" />} /><Route path="staff-management" element={<AdminWorkspace view="staff" />} /><Route path="village-monitoring" element={<AdminWorkspace view="villages" />} /><Route path="patients" element={<AshaDashboard view="patients" />} /><Route path="referrals" element={<AshaDashboard view="referrals" />} /><Route path="follow-ups" element={<AshaDashboard view="followups" />} /><Route path="doctor-patients" element={<DoctorWorkspace view="patients" />} /><Route path="clinical-assessment" element={<DoctorWorkspace view="assessment" />} /><Route path="doctor-follow-ups" element={<DoctorWorkspace view="followups" />} /><Route path="samples" element={<LabWorkspace view="samples" />} /><Route path="lab-results" element={<LabWorkspace view="results" />} /><Route path="registration" element={<Registration />} /><Route path="screening" element={<Screening />} /><Route path="analysis" element={role?.id === 'lab' ? <LabWorkspace view="analysis" /> : <Analysis />} /><Route path="history" element={<AnalysisHistoryReview />} /><Route path="analytics" element={<ResearchAnalytics />} /><Route path="reports" element={role?.id === 'doctor' ? <DoctorWorkspace view="reports" /> : role?.id === 'lab' ? <LabWorkspace view="reports" /> : isAdmin ? <AdminWorkspace view="reports" /> : <Reports />} /><Route path="blood-report" element={<BloodReportPage />} /><Route path="genetics" element={<Genetics />} /><Route path="map" element={isAdmin ? <Navigate to="/village-monitoring" replace /> : <VillageMap />} /><Route path="monitoring" element={<Monitoring />} /><Route path="camps" element={isAdmin ? <AdminWorkspace view="camps" /> : <Camps />} /><Route path="emergency" element={<Emergency />} /><Route path="settings" element={<Preferences />} /><Route path="accessibility" element={<AccessibilityPage/>}/><Route path="lifemap" element={<LifeMapDashboard/>}/><Route path="health-card" element={<HealthCardPage/>}/><Route path="pain-map" element={<PainMapPage/>}/><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes></React.Suspense></motion.main><div className="workspace-footer">{translateUI("Manyam SickleCare AI ")}<span>{translateUI("Thoughtfully built for healthier communities")}</span><ShieldCheck size={14} />{translateUI(" Synthetic data")}</div></div></div>;
 }
 function Heading({
   eyebrow = 'COMMUNITY HEALTH',
@@ -420,13 +422,21 @@ function Reports() {
     return [translateUI('SAMPLE — SYNTHETIC LABORATORY REPORT'),translateUI('Patient')+': '+(mask?translateUI('MASKED'):p.name)+' ('+p.id+')',translateUI('Sample')+': SAMPLE-8821',translateUI('Type')+': '+translateUI(report?.type||'HPLC'),translateUI('Collected')+': 2026-11-20',translateUI('Status')+': '+translateUI('Review preview'),translateUI('Haemoglobin variants')+': '+translateUI('Illustrative HbA 96%, HbA2 3%, HbF 1%'),translateUI('Clinical interpretation')+': '+translateUI('Example only; no diagnosis established.'),translateUI('Reviewing clinician')+': '+translateUI('Sample clinician'),translateUI('Verification')+': '+translateUI('SAMPLE ONLY')].join('\n');
   }
   ;
+  function downloadPdf(p) {
+    const pdf = new jsPDF();
+    pdf.setFontSize(16);
+    pdf.text(translateUI('SAMPLE — SYNTHETIC LABORATORY REPORT'), 14, 20);
+    pdf.setFontSize(11);
+    pdf.text(pdf.splitTextToSize(content(p), 180), 14, 34);
+    pdf.save('sample-report-' + p.id + '.pdf');
+  }
   return <><Heading title={translateUI("Reports that keep care connected.")} description={translateUI("Browse synthetic laboratory records and sample reports.")}><Link className="btn" to="/blood-report"><Upload size={18}/>{translateUI("Upload blood report")}</Link></Heading><div className="filter-bar"><Search size={18} /><input placeholder={translateUI("Search by patient or ID")} value={q} onChange={e => setQ(e.target.value)} /><select aria-label={translateUI("Report category")} value={category} onChange={e => setCategory(e.target.value)}>{translateUI(['All', ...categories].map(c => <option key={c} value={c}>{translateUI(c)}</option>))}</select></div><div className="report-grid">{translateUI(records.filter(p => (p.name + p.id).toLowerCase().includes(q.toLowerCase())).map((p, i) => ({
         ...p,
         type: categories[i % 4]
       })).filter(p => category === 'All' || p.type === category).map(p => <Card key={p.id}><div className="report-top"><FileText size={28} /><Pill>{translateUI("Review preview")}</Pill></div><h3>{translateUI(p.type)}</h3><p>{translateUI(p.name)}{translateUI(" · ")}{translateUI(p.id)}</p><p className="muted">{translateUI("Sample SAMPLE-882")}{translateUI(i(p.id))}{translateUI(" · 20 Nov 2026")}</p><Button secondary onClick={() => setReport(p)}>{translateUI("View report")}</Button></Card>))}</div>{translateUI(report && <Modal title={translateUI("Laboratory report")} onClose={() => setReport(null)}><div className="report-watermark">{translateUI("SAMPLE")}</div><pre className="report-text">{translateUI(content(report))}</pre><div className="form-actions"><Button onClick={() => download('sample-report-' + report.id + '.txt', content(report))}><Download size={16} />{translateUI("Download report")}</Button><Button secondary onClick={() => {
           window.print();
           notify('Print dialogue opened');
-        }}>{translateUI("Print")}</Button></div></Modal>)}</>;
+        }}>{translateUI("Print")}</Button><Button secondary onClick={() => downloadPdf(report)}><Download size={16} />{translateUI("Download PDF")}</Button></div></Modal>)}</>;
 }
 function i(s) {
   return s.slice(-1);
