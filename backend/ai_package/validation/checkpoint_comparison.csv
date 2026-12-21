@@ -1,0 +1,3 @@
+Model,Crops Tested,Circular Output,Elongated Output,Other Output,Mean Elongated Score (%),Maximum Elongated Score (%),Model SHA256
+Primary Classifier,222,73,1,148,1.4923,71.3987,23c37867a58e2b20cd3efe58ff4d6384c75ecdd23ef85069de612b1429006469
+Fine-Tuned Classifier,222,46,1,175,0.7757,79.3171,c5f314719a0c1f303ed4b683518e3e210bbb918984fafeca9dd7003c26665453

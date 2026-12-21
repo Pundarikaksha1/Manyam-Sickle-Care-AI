@@ -1,0 +1,18 @@
+{
+    "model_version": "V2",
+    "model_path": "models/rbc_localizer_v2.keras",
+    "input_width": 320,
+    "input_height": 240,
+    "gaussian_sigma": 1.5,
+    "peak_threshold": 0.4,
+    "min_distance": 8,
+    "match_radius": 5,
+    "validation_recall": 90.93,
+    "high_annotation_recall": 90.18,
+    "matched_centers": 2907,
+    "missed_annotations": 290,
+    "unmatched_detections": 6815,
+    "selection_status": "Experimental Candidate",
+    "clinical_validation": false,
+    "model_sha256": "f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb"
+}

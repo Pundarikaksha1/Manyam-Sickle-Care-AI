@@ -1,0 +1,14 @@
+{
+    "classifier": {
+        "0": "Circular",
+        "1": "Elongated",
+        "2": "Other"
+    },
+    "input_validator": {
+        "0": "Non-RBC",
+        "1": "RBC"
+    },
+    "classifier_mapping_independently_verified": false,
+    "training_preprocessing_verified": false,
+    "clinical_use_permitted": false
+}

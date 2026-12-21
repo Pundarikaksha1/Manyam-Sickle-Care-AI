@@ -1,0 +1,152 @@
+{
+    "project": "Manyam Sickle Care AI",
+    "version": "1.0.0",
+    "created_at_utc": "2026-12-15T12:48:35.794795+00:00",
+    "package_type": "Research Model Bundle",
+    "model_count": 3,
+    "model_smoke_tests": {
+        "morphology_classifier": {
+            "load_successful": true,
+            "input_shape": [
+                1,
+                224,
+                224,
+                3
+            ],
+            "output_shape": [
+                1,
+                3
+            ],
+            "finite_output": true,
+            "structural_test_passed": true
+        },
+        "input_validator": {
+            "load_successful": true,
+            "input_shape": [
+                1,
+                224,
+                224,
+                3
+            ],
+            "output_shape": [
+                1,
+                1
+            ],
+            "finite_output": true,
+            "structural_test_passed": true
+        },
+        "rbc_localizer": {
+            "load_successful": true,
+            "input_shape": [
+                1,
+                240,
+                320,
+                3
+            ],
+            "output_shape": [
+                1,
+                240,
+                320,
+                1
+            ],
+            "finite_output": true,
+            "structural_test_passed": true
+        }
+    },
+    "clinical_validation": false,
+    "clinical_deployment_ready": false,
+    "backend_integration_completed": false,
+    "expert_review_required": true,
+    "files": [
+        {
+            "file": "README.md",
+            "size_bytes": 981,
+            "sha256": "b4d4db045a49d8e6a6f6fbf0f14e61c0089d970135f43f934d5f23c2e701b633"
+        },
+        {
+            "file": "configs/class_mapping.json",
+            "size_bytes": 315,
+            "sha256": "63fa4b6a818b32a5c9b669e1a5d2f009942d5da0f9b4baae888e2a015c33f3db"
+        },
+        {
+            "file": "configs/experimental_quality_v3.json",
+            "size_bytes": 669,
+            "sha256": "8c1bc7915dc3cddb94a87d17327c7c86154ef6d0a556e91bc2a2a9f3f416ab10"
+        },
+        {
+            "file": "configs/localization_config.json",
+            "size_bytes": 564,
+            "sha256": "43bf0762f83f221cb1229b2c00d09909f2c9a2947265f26c09c35d4cf27f9348"
+        },
+        {
+            "file": "configs/original_quality_thresholds.json",
+            "size_bytes": 205,
+            "sha256": "536661503fe7b25bedd688dc778312dc8a30651a91cc0055fdabdd98e217505d"
+        },
+        {
+            "file": "configs/safety_config.json",
+            "size_bytes": 603,
+            "sha256": "b01caf759e758888a27f8cba9b0e2d2168a950ef7c749f126e1ec0af7252b401"
+        },
+        {
+            "file": "environment.json",
+            "size_bytes": 431,
+            "sha256": "e3030c6d86b0b58cec1fa2ac5a49bd572a3dc63386b64f29d06cbeddc31bf228"
+        },
+        {
+            "file": "models/rbc_input_validator.keras",
+            "size_bytes": 4782267,
+            "sha256": "2e92375cd76c52ac73c5593fa31a1dd8c4dec4dec4d5b0761d38ccda18ecf465"
+        },
+        {
+            "file": "models/rbc_localizer_v2.keras",
+            "size_bytes": 10431060,
+            "sha256": "f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb"
+        },
+        {
+            "file": "models/rbc_morphology_classifier.keras",
+            "size_bytes": 14217893,
+            "sha256": "23c37867a58e2b20cd3efe58ff4d6384c75ecdd23ef85069de612b1429006469"
+        },
+        {
+            "file": "reports/Manyam_Sickle_Care_AI_Research_Report.pdf",
+            "size_bytes": 9693703,
+            "sha256": "f6ac9d752288a74083133b72cdbfb2f2fde40a83e36fe6bce8e532339bf9cab7"
+        },
+        {
+            "file": "validation/artifact_validation.csv",
+            "size_bytes": 270,
+            "sha256": "13c819659f0e563b776c7a368c266da65708059e07d36196d55dc016d5cb0620"
+        },
+        {
+            "file": "validation/checkpoint_comparison.csv",
+            "size_bytes": 358,
+            "sha256": "b946e48dbead95f9a98c3dadc4b3dcc9091abafce9b987c56f28d4a7d8910b7f"
+        },
+        {
+            "file": "validation/classifier_verification_summary.json",
+            "size_bytes": 456,
+            "sha256": "377e2744d294b8f45d4ec25eb4903263d0086614a549a8ae7960daabdd1bc31b"
+        },
+        {
+            "file": "validation/counting_protocol.json",
+            "size_bytes": 735,
+            "sha256": "45b5de1e36f9162b00e1c2f9afb1c3164e8dbb22803969dac88ee95e211a1b7e"
+        },
+        {
+            "file": "validation/localization_test_summary.json",
+            "size_bytes": 380,
+            "sha256": "fae1d5cbbeb4e11fe8fb9eb18d5a2fcf40c810124ba611d8537a06374f163911"
+        },
+        {
+            "file": "validation/morphology_summary.json",
+            "size_bytes": 847,
+            "sha256": "12ac78fc4dd2c060576415592931e819d8820b16cdd7801440076d1e8ff35baf"
+        },
+        {
+            "file": "validation/quality_comparison.csv",
+            "size_bytes": 189,
+            "sha256": "b12bc2490a83b814073f32bf57d92875b0716e95d86803e5638f38a1c7bc6066"
+        }
+    ]
+}

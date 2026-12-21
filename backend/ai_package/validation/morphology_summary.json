@@ -1,0 +1,26 @@
+{
+    "dataset": "Validation",
+    "images": 88,
+    "pipeline": "Original Strict Pipeline",
+    "distribution": {
+        "Detected Candidates": 9722,
+        "Classified Candidates": 667,
+        "Unclassified Candidates": 9055,
+        "Classification Coverage (%)": 6.86,
+        "Circular Predictions": 254,
+        "Elongated Predictions": 0,
+        "Other Predictions": 413,
+        "Circular (%)": 38.08,
+        "Elongated (%)": 0.0,
+        "Other (%)": 61.92,
+        "Suspected Elongated Review Flags": 15,
+        "Expert Review Required": true,
+        "Clinical Diagnosis": "Disabled"
+    },
+    "quality_engine_v3_active": false,
+    "expert_verified": false,
+    "counting_accuracy_established": false,
+    "patient_level_morphology_percentage": false,
+    "clinical_validation": false,
+    "disease_severity_assessment": false
+}

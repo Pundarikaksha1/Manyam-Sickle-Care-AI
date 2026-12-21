@@ -1,0 +1,10 @@
+Condition,Total Crops,Flagged,Not Flagged,Flag Rate (%)
+Original,93,10,83,10.75
+Noise 5,93,93,0,100.0
+Noise 10,93,93,0,100.0
+Noise 18,93,93,0,100.0
+JPEG 60,93,87,6,93.55
+JPEG 30,93,93,0,100.0
+JPEG 10,93,93,0,100.0
+Pixelation 2x,93,93,0,100.0
+Pixelation 4x,93,93,0,100.0

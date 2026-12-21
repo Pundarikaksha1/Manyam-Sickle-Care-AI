@@ -1,0 +1,16 @@
+{
+    "checkpoint_identity_verified": true,
+    "prediction_replay_passed": true,
+    "diagnostic_crops": 222,
+    "checkpoints_compared": 2,
+    "maximum_prediction_difference": 0.0,
+    "assumed_class_mapping": [
+        "Circular",
+        "Elongated",
+        "Other"
+    ],
+    "class_mapping_independently_verified": false,
+    "original_training_preprocessing_verified": false,
+    "clinical_validation": false,
+    "model_weights_modified": false
+}

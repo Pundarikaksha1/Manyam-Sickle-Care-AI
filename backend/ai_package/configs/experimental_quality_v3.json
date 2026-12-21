@@ -1,0 +1,21 @@
+{
+    "engine_version": "V3",
+    "status": "Experimental Candidate",
+    "quality_thresholds": {
+        "min_brightness": 118.42202945631378,
+        "max_brightness": 164.81021404655613,
+        "min_contrast": 9.176714656799305,
+        "min_laplacian": 1.5069395727040815,
+        "min_tenengrad": 77.04296077806123
+    },
+    "artifact_thresholds": {
+        "Noise Score": 1.4826017618179321,
+        "Blockiness Score": 1.501488220691681,
+        "Pixelation Score": 0.6271135631903796
+    },
+    "artifact_input": "Native RGB crop",
+    "quality_input": "224x224 RGB crop",
+    "active": false,
+    "expert_validated": false,
+    "clinical_validation": false
+}

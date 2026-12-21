@@ -1,0 +1,25 @@
+{
+    "sample_size": 12,
+    "sampling_seed": 42,
+    "dataset_split": "Validation",
+    "selected_images": [
+        "127.jpg",
+        "129.jpg",
+        "13.jpg",
+        "220.jpg",
+        "333.jpg",
+        "387.jpg",
+        "46.jpg",
+        "497.jpg",
+        "520.jpg",
+        "613.jpg",
+        "686.jpg",
+        "76.jpg"
+    ],
+    "counting_rule": "Count each identifiable RBC once when its center lies inside the image. Exclude WBCs, platelets and artifacts. Keep ambiguous images pending.",
+    "reference_method": "Independent full-image manual counting",
+    "ai_count_type": "Raw localization candidate count",
+    "verified_reference_entries": 0,
+    "clinical_validation": false,
+    "automatic_diagnosis": false
+}

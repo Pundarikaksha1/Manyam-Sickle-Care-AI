@@ -1,0 +1,13 @@
+{
+    "model_version": "V2",
+    "test_images": 88,
+    "annotated_centers": 3418,
+    "detected_centers": 10085,
+    "matched_centers": 3117,
+    "missed_annotations": 301,
+    "unmatched_detections": 6968,
+    "annotated_recall": 91.193680514921,
+    "annotation_agreement": 30.907288051561725,
+    "high_annotation_recall": 90.75750357313007,
+    "clinical_validation": false
+}

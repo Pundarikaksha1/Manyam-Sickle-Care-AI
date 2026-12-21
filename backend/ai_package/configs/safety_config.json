@@ -1,0 +1,18 @@
+{
+    "input_validator_threshold": 0.95,
+    "elongated_review_threshold": 0.1,
+    "circular_candidate_threshold": 0.99,
+    "minimum_center_contrast": 8.0,
+    "maximum_green_artifact_ratio": 0.005,
+    "minimum_crop_size": 40,
+    "maximum_crop_size": 80,
+    "default_crop_size": 48,
+    "duplicate_proximity_factor": 0.45,
+    "minimum_cell_area_ratio": 0.04,
+    "maximum_cell_area_ratio": 0.8,
+    "maximum_center_offset": 0.18,
+    "automatic_candidate_deletion": false,
+    "expert_review_required": true,
+    "clinical_diagnosis": false,
+    "exact_original_rule_equivalence_verified": false
+}

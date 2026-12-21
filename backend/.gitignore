@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 .env
-ai_package/
+ai_package/reports/
 research_test_images/
 test_reference/
 generated_reports/
