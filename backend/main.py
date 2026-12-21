@@ -1,5 +1,9 @@
 
 import os
+
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+
 import io
 import json
 import time
@@ -26,10 +30,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from manyam_engine import (
-    load_engine,
-    analyze_image
-)
+def load_engine(package_directory):
+    from manyam_engine import load_engine as _load_engine
+    return _load_engine(package_directory)
+
+
+def analyze_image(image_path, include_explainability: bool = True):
+    from manyam_engine import analyze_image as _analyze_image
+    return _analyze_image(image_path, include_explainability=include_explainability)
 from report_store import (
     init_db,
     save_analysis,
@@ -96,20 +104,38 @@ with open(
 async def lifespan(app):
 
     app.state.models_ready = False
-
-    app.state.models = load_engine(
-        PACKAGE_DIR
-    )
+    app.state.models = {}
+    app.state.models_error = None
+    app.state.models_event = threading.Event()
 
     init_db()
     init_security_db()
 
-    app.state.models_ready = True
+    def _background_load():
+        try:
+            app.state.models = load_engine(PACKAGE_DIR)
+            app.state.models_ready = True
+        except Exception as exc:
+            logger.exception("Background AI model loading failed")
+            app.state.models_error = str(exc)
+        finally:
+            app.state.models_event.set()
+
+    threading.Thread(target=_background_load, name="manyam-model-loader", daemon=True).start()
 
     try:
         yield
     finally:
         app.state.models_ready = False
+
+
+def _ensure_models_ready(timeout_seconds: float = 180.0) -> bool:
+    if getattr(app.state, "models_ready", False):
+        return True
+    event = getattr(app.state, "models_event", None)
+    if event is not None:
+        event.wait(timeout=timeout_seconds)
+    return bool(getattr(app.state, "models_ready", False))
 
 
 app = FastAPI(
@@ -177,21 +203,20 @@ def root():
 @app.get("/api/v1/health")
 def health():
 
-    ready = getattr(
-        app.state,
-        "models_ready",
-        False
-    )
-
-    if not ready:
+    error = getattr(app.state, "models_error", None)
+    if error:
         raise HTTPException(
             status_code=503,
-            detail="AI engine unavailable"
+            detail=f"AI engine unavailable: {error}"
         )
 
+    ready = getattr(app.state, "models_ready", False)
+    models = getattr(app.state, "models", {}) or {}
+
     return {
-        "status": "healthy",
-        "models_loaded": len(app.state.models),
+        "status": "healthy" if ready else "warming_up",
+        "models_ready": ready,
+        "models_loaded": len(models),
         "backend": "Keras",
         "prediction_status": "INCONCLUSIVE",
         "research_only": True,
@@ -574,11 +599,7 @@ def analyze_smear(
 ):
     actor = _require_auth(authorization, {"lab", "admin"}, "image_upload_and_analysis", target_type="smear")
 
-    if not getattr(
-        app.state,
-        "models_ready",
-        False
-    ):
+    if not _ensure_models_ready():
 
         file.file.close()
 
@@ -615,11 +636,7 @@ def analyze_smears(
 ):
     actor = _require_auth(authorization, {"lab", "admin"}, "batch_image_upload_and_analysis", target_type="smear_batch")
 
-    if not getattr(
-        app.state,
-        "models_ready",
-        False
-    ):
+    if not _ensure_models_ready():
 
         for f in files:
             f.file.close()
