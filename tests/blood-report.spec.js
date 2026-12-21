@@ -1,9 +1,9 @@
 import {test,expect} from '@playwright/test';
 import fs from 'node:fs';
 import {jsPDF} from 'jspdf';
-import {scanDemo} from './scan-helpers';
+import {signInAs} from './session-helper';
 test.beforeEach(async({page})=>page.route('**/api/gemini/status',route=>route.fulfill({json:{configured:false}})));
-const seed=async(page,roleId='doctor')=>page.addInitScript(roleId=>sessionStorage.setItem('manyam-demo-session',JSON.stringify({roleId,expiresAt:Date.now()+3600000})),roleId);
+const seed=signInAs;
 async function sample(page){await page.getByRole('checkbox',{name:'I have consent to read this synthetic blood report on this device.'}).check();await page.getByRole('button',{name:'Use sample blood report',exact:true}).click();await expect(page.locator('.blood-value-row')).toHaveCount(10,{timeout:20000})}
 async function confirm(page){await page.getByRole('checkbox',{name:'I checked every extracted result, unit and range against the original report.'}).check();await page.getByRole('checkbox',{name:'I checked that this report belongs to the selected synthetic patient.'}).check()}
 test('PDF values produce a reviewed clinical draft, editable corrections and PDF/text downloads',async({page})=>{
@@ -28,7 +28,7 @@ test('missing ranges stay unclassified and invalid or duplicate values require c
   await page.getByLabel('Result value HbS',{exact:true}).fill('0');await confirm(page);await page.getByRole('button',{name:'Generate diagnosis review draft'}).click();await expect(page.locator('.blood-report-result')).not.toContainText('may be consistent with anemia');
 });
 test('registration can use the blood-report draft in medical-history notes',async({page})=>{
-  await seed(page,'asha');await page.goto('/#/registration');await scanDemo(page);await page.getByRole('button',{name:'Continue',exact:true}).click();await page.locator('.blood-history-inline>summary').click();await sample(page);await confirm(page);await page.getByRole('button',{name:'Generate diagnosis review draft'}).click();await page.getByRole('button',{name:'Use findings in medical history'}).click();await expect(page.getByLabel('Previous laboratory results',{exact:true})).toHaveValue(/Draft blood-report review.*Hemoglobin 9.4/);
+  await seed(page,'asha');await page.goto('/#/registration');await page.getByLabel('Patient name',{exact:true}).fill('Sample Harish');await page.getByLabel('Birth details',{exact:true}).selectOption('age');await page.getByLabel('Age in years',{exact:true}).fill('34');await page.getByLabel('Gender',{exact:true}).selectOption('Male');await page.getByLabel('Village',{exact:true}).fill('Araku');await page.getByRole('button',{name:'Continue',exact:true}).click();await page.locator('.blood-history-inline>summary').click();await sample(page);await confirm(page);await page.getByRole('button',{name:'Generate diagnosis review draft'}).click();await expect(page.locator('.blood-report-result tr[data-parameter="hb"]').first()).toContainText('Moderate');await page.getByRole('button',{name:'Use findings in medical history'}).click();await expect(page.getByLabel('Previous laboratory results',{exact:true})).toHaveValue(/Draft blood-report review.*Hemoglobin 9.4/);
 });
 test('Telugu mobile blood review is translated and fits the viewport',async({page})=>{
   await seed(page);await page.addInitScript(()=>localStorage.setItem('manyam-language','te'));await page.setViewportSize({width:390,height:844});await page.goto('/#/blood-report');await page.getByRole('checkbox',{name:'ఈ కల్పిత రక్త నివేదికను ఈ పరికరంలో చదవడానికి సమ్మతి తీసుకున్నాను.'}).check();await page.getByRole('button',{name:'నమూనా రక్త నివేదికను ఉపయోగించండి'}).click();await expect(page.locator('.blood-value-row')).toHaveCount(10);await expect(page.getByLabel('ఫలిత విలువ హీమోగ్లోబిన్',{exact:true})).toHaveValue('9.4');await expect(page.locator('body')).toHaveJSProperty('scrollWidth',390);await page.screenshot({path:'artifacts/blood-report-te-mobile.png',fullPage:true});

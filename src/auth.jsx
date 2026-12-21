@@ -16,7 +16,7 @@ import StaffLogin from './StaffLogin';
 
 export { AuthProvider } from './supabaseAuth';
 
-const common = ['/blood-report', '/dashboard', '/genetics', '/emergency', '/settings', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
+const common = ['/blood-report', '/dashboard', '/genetics', '/emergency', '/settings', '/accessibility', '/lifemap', '/pain-map', '/health-kiosk'];
 export const roles = [{
   id: 'asha',
   name: 'ASHA worker',
@@ -107,7 +107,7 @@ export function canAccess(role, path) {
   return Boolean(role?.paths.includes(path));
 }
 
-export const publicPaths = ['/genetics', '/emergency', '/accessibility', '/lifemap', '/health-card', '/pain-map', '/health-kiosk'];
+export const publicPaths = ['/genetics', '/emergency', '/accessibility', '/lifemap', '/pain-map', '/health-kiosk'];
 
 export function AccessGate({ children }) {
   const { tr } = useI18n();

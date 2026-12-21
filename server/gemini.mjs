@@ -1,11 +1,11 @@
 import {bloodTests,classifyBloodRow,validateBloodRows} from '../src/community/blood-report-data.js';
 const MODEL='gemini-3.8-flash';
 const quota=new Map();
-const ALLOWED_UNITS=new Set(['g/dl','g/l','%','fl','pg','10^3/ul','10^6/ul','10^9/l','10^12/l','103/ul','106/ul','cells/ul','cells/cumm','/ul','/cumm','/mm3','million/ul','lakh/ul','lakhs/ul','thousand/ul','k/ul']);
+const ALLOWED_UNITS=new Set(['g/dl','g/l','mg/dl','umol/l','%','fl','pg','10^3/ul','10^6/ul','10^9/l','10^12/l','103/ul','106/ul','cells/ul','cells/cumm','/ul','/cumm','/mm3','million/ul','lakh/ul','lakhs/ul','thousand/ul','k/ul']);
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 function modelOf(env){return /^[a-z0-9._-]{1,80}$/i.test(env.GEMINI_MODEL||'')?env.GEMINI_MODEL:MODEL}
 export function validateGeminiInput(data){
-  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!['rows','locale','consent'].includes(key))||data.consent!==true||!['en','te'].includes(data.locale)||!Array.isArray(data.rows)||data.rows.length<1||data.rows.length>14)throw Error('invalid_input');
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!['rows','locale','consent'].includes(key))||data.consent!==true||!['en','te'].includes(data.locale)||!Array.isArray(data.rows)||data.rows.length<1||data.rows.length>bloodTests.length)throw Error('invalid_input');
   const rows=data.rows.map(row=>{
     if(!row||typeof row!=='object'||Object.keys(row).some(key=>!['key','value','unit','low','high'].includes(key))||!bloodTests.some(test=>test.key===row.key))throw Error('invalid_input');
     const clean={key:row.key};for(const key of ['value','low','high']){const value=String(row[key]??'');if(key!=='value'&&value===''){clean[key]='';continue}if(!/^\d{1,9}(?:\.\d{1,6})?$/.test(value)||Number(value)>100000000)throw Error('invalid_input');clean[key]=value}

@@ -140,7 +140,7 @@ def _build_pdf_file(
         ["Image Quality Status", stats["quality_status"], "Localizer Candidates (not RBC counts)", str(payload.get("detected_candidates", 0))],
         ["Classified Candidates", str(payload.get("classified_candidates", 0)), "Unclassified Candidates", str(payload.get("unclassified_candidates", 0))],
         ["CNN Circular Candidates (provisional)", str(counts.get("Circular", 0)), "CNN Elongated Candidates (mapping unverified)", str(counts.get("Elongated", 0))],
-        ["CNN Other Candidates (provisional)", str(counts.get("Other", 0)), "Final result", str(analysis.get("final_result", "INCONCLUSIVE"))],
+        ["CNN Other Candidates (provisional)", str(counts.get("Other", 0)), "Final result", str(payload.get("final_result", "INCONCLUSIVE"))],
         ["Mean Validator Score", stats["mean_rbc_score"], "Mean CNN Max Probability", stats["mean_morph_conf"]],
         ["CNN Confidence Range (Min - Max)", f"{stats['min_morph_conf']} - {stats['max_morph_conf']}", "Decision Policy", "Unavailable; no Positive/Negative result issued"],
     ]

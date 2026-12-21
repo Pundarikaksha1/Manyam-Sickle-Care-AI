@@ -1,5 +1,6 @@
-// Comparisons use only the range supplied by the laboratory. No universal cutoffs,
-// genotype classification, treatment or confirmed diagnosis is generated here.
+// Comparisons here use only the range supplied by the laboratory. Fixed severity
+// cut-offs live in severity-data.js. No genotype classification, treatment or
+// confirmed diagnosis is generated.
 export const bloodTests=[
   {key:'hba2',label:'HbA2',match:/^(?:hb\s*a\s*2|ha?emoglobin\s*a\s*2)\b/i},
   {key:'hbs',label:'HbS',match:/^(?:hb\s*s|ha?emoglobin\s*s)\b/i},
@@ -14,7 +15,8 @@ export const bloodTests=[
   {key:'mch',label:'MCH',match:/^(?:mch|mean\s+corpuscular\s+ha?emoglobin)\b(?!\s+concentration)/i},
   {key:'mchc',label:'MCHC',match:/^(?:mchc|mean\s+corpuscular\s+ha?emoglobin\s+concentration)\b/i},
   {key:'rdw',label:'RDW',match:/^(?:rdw(?:-cv)?|red\s+cell\s+distribution\s+width)\b/i},
-  {key:'retic',label:'Reticulocytes',match:/^(?:reticulocytes?(?:\s+count)?|retic(?:ulocyte)?\s*%)\b/i}
+  {key:'retic',label:'Reticulocytes',match:/^(?:reticulocytes?(?:\s+count)?|retic(?:ulocyte)?\s*%)\b/i},
+  {key:'bilirubin',label:'Total bilirubin',match:/^(?:(?:serum|s\.?)\s+)?(?:total\s+)?bilirubin\b(?![\s,:(-]*(?:direct|indirect|conjugated|unconjugated)\b)(?:[\s,(-]*total\b\)?)?/i}
 ];
 export const redactIDs=text=>String(text||'').replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g,'[ID removed]');
 export function parseBloodText(text){
@@ -25,7 +27,7 @@ export function parseBloodText(text){
     const tail=line.slice(alias.length).replace(/^\s*[:=]\s*/,'').replace(/^\s*\([^)]*\)\s*/,'');
     const result=tail.match(/^\s*(-?\d+(?:\.\d+)?)(?![\d.,])/);if(!result)continue;
     const after=tail.slice(result[0].length);const range=after.match(/(-?\d+(?:\.\d+)?)\s*(?:-|\bto\b)\s*(-?\d+(?:\.\d+)?)/i);
-    const unit=after.match(/(?:x\s*)?10\s*\^?\s*[369]\s*\/?\s*u?l\b|(?:million|lakh|lakhs|thousand|cells|k)\s*\/\s*(?:ul|cumm|mm3)|g\s*\/\s*(?:dl|l)|\bfl\b|\bpg\b|%|\/\s*(?:cumm|mm3|ul)/i)?.[0]?.replace(/\s+/g,'')||'';
+    const unit=after.match(/(?:x\s*)?10\s*\^?\s*[369]\s*\/?\s*u?l\b|(?:million|lakh|lakhs|thousand|cells|k)\s*\/\s*(?:ul|cumm|mm3)|mg\s*\/\s*dl|umol\s*\/\s*l|g\s*\/\s*(?:dl|l)|\bfl\b|\bpg\b|%|\/\s*(?:cumm|mm3|ul)/i)?.[0]?.replace(/\s+/g,'')||'';
     const row={id:'blood-'+index,key:test.key,value:result[1],unit,low:range?.[1]||'',high:range?.[2]||'',source:redactIDs(original).slice(0,200)};
     const signature=[row.key,row.value,row.unit,row.low,row.high].join('|');if(!seen.has(signature)){rows.push(row);seen.add(signature)}
   }

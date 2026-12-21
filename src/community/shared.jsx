@@ -1,10 +1,10 @@
 import React,{useEffect,useRef} from 'react';
 import {Link} from 'react-router-dom';
-import {CheckCircle2,ChevronDown,Globe,HeartPulse,Map,Monitor,Accessibility,IdCard,PersonStanding,Wifi,WifiOff,RefreshCw,X} from 'lucide-react';
+import {CheckCircle2,ChevronDown,Globe,HeartPulse,Map,Monitor,Accessibility,PersonStanding,Wifi,WifiOff,RefreshCw,X} from 'lucide-react';
 import {useI18n,LanguageSelect} from '../i18n';
 import {useCommunity} from './store';
 export const LanguageSelector=LanguageSelect;
-export const communityNav=[['Zero-Reading Mode','/accessibility',Accessibility],['Manyam LifeMap','/lifemap',Map],['Emergency Health Card','/health-card',IdCard],['Interactive Pain Map','/pain-map',PersonStanding],['Manyam Health Kiosk','/health-kiosk',Monitor]];
+export const communityNav=[['Zero-Reading Mode','/accessibility',Accessibility],['Manyam LifeMap','/lifemap',Map],['Interactive Pain Map','/pain-map',PersonStanding],['Manyam Health Kiosk','/health-kiosk',Monitor]];
 export function CommunityNavigation({pathname,onNavigate}){const{tr}=useI18n();const[open,setOpen]=React.useState(true);return <div className="community-nav"><button aria-expanded={open} onClick={()=>setOpen(!open)}><span>{tr('Community Healthcare')}</span><ChevronDown size={14} style={{rotate:open?'0deg':'-90deg'}}/></button>{open&&communityNav.map(([label,path,Icon])=><Link to={path} key={path} className={pathname===path?'active':''} onClick={onNavigate}><Icon size={19}/><span>{tr(label)}</span></Link>)}</div>}
 export function CommunityHeading({title,description,children}){const{tr}=useI18n();return <header className="page-heading community-heading"><div><span className="eyebrow teal">{tr('Every Cell Matters. Every Life Matters.')}</span><h1>{tr(title)}</h1><p>{tr(description)}</p></div><div className="heading-actions">{children}</div></header>}
 export function Panel({title,description,children,className=''}){const{tr}=useI18n();return <section className={'card community-panel '+className}>{title&&<div className="card-heading"><div><h3>{tr(title)}</h3>{description&&<p>{tr(description)}</p>}</div></div>}{children}</section>}
