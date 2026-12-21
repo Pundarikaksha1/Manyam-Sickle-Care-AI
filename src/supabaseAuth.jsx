@@ -3,7 +3,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 export const ADMIN_ROLE = 'admin';
 const AuthContext = createContext(null);
 const TOKEN_KEY = 'manyam-backend-session-token';
-const API_BASE = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const API_BASE = (
+  import.meta.env.VITE_MANYAM_AI_API_URL ||
+  (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
+).replace(/\/$/, '');
 
 export function useAuth() {
   return useContext(AuthContext);

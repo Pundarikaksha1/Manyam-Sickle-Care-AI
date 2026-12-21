@@ -127,18 +127,26 @@ app = FastAPI(
 
 )
 
+DEFAULT_ALLOWED_ORIGINS = [
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://localhost:4174",
+    "http://127.0.0.1:4174",
+    "http://localhost:4175",
+    "http://127.0.0.1:4175",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://manyam-sickle-care-ai-ge9t.onrender.com",
+]
+EXTRA_ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("MANYAM_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-        "http://localhost:4174",
-        "http://127.0.0.1:4174",
-        "http://localhost:4175",
-        "http://127.0.0.1:4175",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + EXTRA_ALLOWED_ORIGINS)),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Content-Type", "X-User-Role", "Authorization"],
