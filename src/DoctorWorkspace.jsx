@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, FileText, Search, ShieldCheck, Stethoscope, Users } from 'lucide-react';
 import { useApp } from './appContext';
 import { useAuth } from './auth';
+import { API_BASE } from './apiBase';
 import { useI18n } from './i18n';
 import './doctor-workspace.css';
 
@@ -76,7 +77,7 @@ function Dashboard() {
 
   useEffect(() => {
     if (!session?.token) return;
-    const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+    const base = API_BASE;
     fetch(`${base}/api/v1/analyses`, { headers: { Authorization: `Bearer ${session.token}` } })
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d?.analyses) setAiAnalyses(d.analyses); })

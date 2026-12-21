@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, Search, ShieldCheck } from 'lucide-react';
 import { useAuth } from './auth';
+import { API_BASE } from './apiBase';
 import { useI18n } from './i18n';
 import './lab-workspace.css';
 
@@ -14,7 +15,7 @@ export default function AnalysisHistoryReview() {
   const token = session?.token || '';
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const roleLabel = activeRole === 'doctor' ? 'Doctor Review Workspace' : 'Lab Technician Review Workspace';
-  const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const base = API_BASE;
 
   const [q, setQ] = useState('');
   const [patientFilter, setPatientFilter] = useState('');

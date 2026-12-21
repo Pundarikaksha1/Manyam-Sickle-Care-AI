@@ -17,6 +17,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from './auth';
+import { API_BASE } from './apiBase';
 import { useI18n } from './i18n';
 import './lab-workspace.css';
 
@@ -26,7 +27,7 @@ export default function ResearchAnalytics() {
   const { tr } = useI18n();
   const { session } = useAuth();
   const token = session?.token || '';
-  const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const base = API_BASE;
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');

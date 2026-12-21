@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: manyam-sickle-care-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.14
+
+  - type: web
+    name: manyam-sickle-care-web
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: MANYAM_AI_BACKEND_HOSTPORT
+        fromService:
+          type: web
+          name: manyam-sickle-care-api
+          property: hostport

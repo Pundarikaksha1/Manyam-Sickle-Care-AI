@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, MapPin, Plus, ShieldCheck, UserRoundCheck, Users } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { roles, useAuth } from './auth';
+import { API_BASE } from './apiBase';
 import { sampleCamps, trend } from './data';
 import { useI18n } from './i18n';
 import { lifeVillages } from './community/lifemap-data';
@@ -280,7 +281,7 @@ function SecurityGovernance() {
   const { tr } = useI18n();
   const { session } = useAuth();
   const token = session?.token || '';
-  const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const base = API_BASE;
 
   const [tab, setTab] = useState('models');
   const [models, setModels] = useState([]);

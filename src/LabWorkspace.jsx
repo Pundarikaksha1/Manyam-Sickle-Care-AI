@@ -4,6 +4,7 @@ import { ArrowRight, Camera, CheckCircle2, FileText, FlaskConical, Microscope, P
 import CameraCapture from './CameraCapture';
 import { useApp } from './appContext';
 import { useAuth } from './auth';
+import { API_BASE } from './apiBase';
 import { useI18n } from './i18n';
 import './lab-workspace.css';
 
@@ -138,7 +139,7 @@ function ReportControls({ analysis, sample }) {
   }, [analysis?.analysis_id]);
 
   if (!analysis?.analysis_id) return null;
-  const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const base = API_BASE;
 
   async function requestReport(reportType) {
     setBusy(reportType);
@@ -377,7 +378,7 @@ function Analysis() {
     setRunning(true);
     setMessage('');
     try {
-      const base = (import.meta.env.VITE_MANYAM_AI_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+      const base = API_BASE;
       let accessToken = token || await refreshBackendSession();
       if (!accessToken) throw new Error('Could not connect your login to the research API. Please sign in again and retry.');
       const submitAnalysis = async (path, form) => {
