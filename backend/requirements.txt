@@ -1,4 +1,4 @@
-tensorflow==2.21.0
+tensorflow>=2.21.0,<2.23.0
 keras==3.15.1
 numpy==2.4.6
 pandas==2.2.3
