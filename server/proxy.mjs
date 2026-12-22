@@ -16,7 +16,18 @@ function resolveBackendTarget() {
 export function proxyApiMiddleware() {
   const target = resolveBackendTarget();
   if (!target) {
-    return async (_req, _res, next) => next();
+    return async (req, res, next) => {
+      const urlPath = req.url || '/';
+      if (urlPath.startsWith('/api/v1/') && !urlPath.startsWith('/api/v1/auth/')) {
+        res.writeHead(503, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify({ detail: 'AI backend URL is not configured on this web server. Set MANYAM_AI_BACKEND_URL.' }));
+        return;
+      }
+      return next();
+    };
   }
 
   const client = target.protocol === 'https:' ? https : http;

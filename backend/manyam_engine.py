@@ -730,15 +730,12 @@ def analyze_full_blood_smear(pair):
 
     if crop_ids:
 
-        batch = np.asarray([
-            cell_crops[i] for i in crop_ids
-        ], dtype=np.float32)
-
-        gate_scores = gate_model.predict(
-            batch,
-            batch_size=16,
-            verbose=0
-        ).ravel()
+        gate_chunks = []
+        for start in range(0, len(crop_ids), 16):
+            chunk_ids = crop_ids[start:start + 16]
+            batch = np.asarray([cell_crops[i] for i in chunk_ids], dtype=np.float32)
+            gate_chunks.append(gate_model.predict(batch, batch_size=16, verbose=0).ravel())
+        gate_scores = np.concatenate(gate_chunks) if gate_chunks else np.empty(0, dtype=np.float32)
 
         assert len(gate_scores) == len(crop_ids)
 
@@ -810,15 +807,12 @@ def analyze_full_blood_smear(pair):
     # 5. Morphology classification
     if candidate_ids:
 
-        batch = np.asarray([
-            cell_crops[i] for i in candidate_ids
-        ], dtype=np.float32)
-
-        predictions = rbc_classifier.predict(
-            batch,
-            batch_size=16,
-            verbose=0
-        )
+        pred_chunks = []
+        for start in range(0, len(candidate_ids), 16):
+            chunk_ids = candidate_ids[start:start + 16]
+            batch = np.asarray([cell_crops[i] for i in chunk_ids], dtype=np.float32)
+            pred_chunks.append(rbc_classifier.predict(batch, batch_size=16, verbose=0))
+        predictions = np.concatenate(pred_chunks, axis=0) if pred_chunks else np.empty((0, 3), dtype=np.float32)
 
         assert predictions.shape == (
             len(candidate_ids), 3

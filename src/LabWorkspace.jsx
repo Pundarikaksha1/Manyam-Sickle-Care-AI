@@ -398,8 +398,8 @@ function Analysis() {
         const response = await submitAnalysis('/api/v1/analyze-smear', form);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-          if (response.status === 503 || response.status === 0) throw new Error('The research AI backend is unavailable. Start the local backend and try again.');
-          throw new Error(result.detail || 'Research inference failed. Try again.');
+          if (response.status === 503 || response.status === 0) throw new Error(result.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
+          throw new Error(result.detail || `Research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!hasIntegrityFields(result)) throw new Error('The backend returned an incomplete or invalid model result.');
         if (result.research_only !== true || result.clinical_diagnosis !== false || result.expert_review_required !== true || !Number.isFinite(result.detected_candidates)) {
@@ -413,8 +413,8 @@ function Analysis() {
         const response = await submitAnalysis('/api/v1/analyze-smears', form);
         const batch = await response.json().catch(() => ({}));
         if (!response.ok) {
-          if (response.status === 503 || response.status === 0) throw new Error('The research AI backend is unavailable. Start the local backend and try again.');
-          throw new Error(batch.detail || 'Batch research inference failed. Try again.');
+          if (response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
+          throw new Error(batch.detail || `Batch research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!Array.isArray(batch.results) || batch.results.some(result => !hasIntegrityFields(result))) {
           throw new Error('The backend returned incomplete or invalid model results.');
