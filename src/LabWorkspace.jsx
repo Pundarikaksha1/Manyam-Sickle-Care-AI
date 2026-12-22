@@ -398,6 +398,7 @@ function Analysis() {
         const response = await submitAnalysis('/api/v1/analyze-smear', form);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
+          if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
           if (response.status === 503 || response.status === 0) throw new Error(result.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
           throw new Error(result.detail || `Research inference failed (HTTP ${response.status}). Try again.`);
         }
@@ -413,6 +414,7 @@ function Analysis() {
         const response = await submitAnalysis('/api/v1/analyze-smears', form);
         const batch = await response.json().catch(() => ({}));
         if (!response.ok) {
+          if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
           if (response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
           throw new Error(batch.detail || `Batch research inference failed (HTTP ${response.status}). Try again.`);
         }

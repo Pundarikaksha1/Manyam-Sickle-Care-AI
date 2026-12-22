@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import hashlib
 import argparse
+import gc
 import json
 
 from pathlib import Path
@@ -1076,6 +1077,9 @@ def analyze_image(image_path, include_explainability: bool = True):
             "available": False,
             "reason": "Explainability disabled for this call.",
         }
+
+    del crops, image
+    gc.collect()
 
     raw_cnn_probabilities = [
         {

@@ -168,7 +168,16 @@ def generate_smear_and_cell_explanations(
     )
 
     h, w = original_rgb.shape[:2]
-    smear_heatmap = np.zeros((h, w), dtype=np.float32)
+    max_dim = 640
+    scale = min(1.0, max_dim / max(h, w))
+    if scale < 1.0:
+        pw, ph = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+        preview_rgb = cv2.resize(original_rgb, (pw, ph), interpolation=cv2.INTER_AREA)
+    else:
+        pw, ph = w, h
+        preview_rgb = original_rgb
+
+    smear_heatmap = np.zeros((ph, pw), dtype=np.float32)
     cell_explanations = []
 
     selected_rows = classified.head(max_cells_for_smear).to_dict(orient="records")
@@ -194,14 +203,18 @@ def generate_smear_and_cell_explanations(
         y1 = max(0, oy - csize // 2)
         x2 = min(w, x1 + csize)
         y2 = min(h, y1 + csize)
-        if x2 > x1 and y2 > y1:
+        px1 = max(0, int(round(x1 * scale)))
+        py1 = max(0, int(round(y1 * scale)))
+        px2 = min(pw, max(px1 + 1, int(round(x2 * scale))))
+        py2 = min(ph, max(py1 + 1, int(round(y2 * scale))))
+        if px2 > px1 and py2 > py1:
             patch_map = cv2.resize(
                 raw_map,
-                (x2 - x1, y2 - y1),
+                (px2 - px1, py2 - py1),
                 interpolation=cv2.INTER_CUBIC,
             )
-            smear_heatmap[y1:y2, x1:x2] = np.maximum(
-                smear_heatmap[y1:y2, x1:x2],
+            smear_heatmap[py1:py2, px1:px2] = np.maximum(
+                smear_heatmap[py1:py2, px1:px2],
                 np.clip(patch_map, 0.0, 1.0),
             )
 
@@ -225,15 +238,6 @@ def generate_smear_and_cell_explanations(
             "available": False,
             "reason": "Grad-CAM gradients could not be computed for the classified cells.",
         }
-
-    # Resize original smear for lightweight web preview while preserving aspect ratio
-    max_dim = 640
-    scale = min(1.0, max_dim / max(h, w))
-    if scale < 1.0:
-        pw, ph = int(round(w * scale)), int(round(h * scale))
-        preview_rgb = cv2.resize(original_rgb, (pw, ph), interpolation=cv2.INTER_AREA)
-    else:
-        preview_rgb = original_rgb
 
     smear_heat_rgb, smear_overlay_rgb = render_gradcam_visuals(
         preview_rgb, smear_heatmap, alpha=0.45
