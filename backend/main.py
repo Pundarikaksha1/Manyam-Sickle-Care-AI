@@ -2,6 +2,7 @@
 import os
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
 
 import io
@@ -31,6 +32,12 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 def load_engine(package_directory):
+    import tensorflow as tf
+    try:
+        tf.config.threading.set_intra_op_parallelism_threads(1)
+        tf.config.threading.set_inter_op_parallelism_threads(1)
+    except RuntimeError:
+        pass
     from manyam_engine import load_engine as _load_engine
     return _load_engine(package_directory)
 
