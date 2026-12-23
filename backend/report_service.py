@@ -261,8 +261,8 @@ def _build_pdf_file(
     image_pred = ((payload.get("image_cnn_prediction") or {}).get("prediction") or "")
     has_sickle_signal = (
         final_result == "POSITIVE"
-        or str(image_pred).lower() == "positive"
         or int(counts.get("Elongated") or 0) > 0
+        or (final_result not in {"POSITIVE", "NEGATIVE"} and str(image_pred).lower() == "positive")
     )
     if has_sickle_signal:
         story.append(Spacer(1, 8))

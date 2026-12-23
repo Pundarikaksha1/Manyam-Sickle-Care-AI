@@ -229,6 +229,7 @@ function AnalysisSummary({ analysis, sample }) {
     ? analysis.final_result
     : 'INCONCLUSIVE';
   const hasFinal = ['POSITIVE', 'NEGATIVE'].includes(finalResult);
+  const decisionSource = analysis.decision_policy?.source || 'cell_morphology';
   const imageResult = ['Positive', 'Negative'].includes(analysis.image_cnn_prediction?.prediction)
     ? analysis.image_cnn_prediction.prediction
     : null;
@@ -238,19 +239,21 @@ function AnalysisSummary({ analysis, sample }) {
   const screenLabel = hasFinal ? 'Screening Result' : (imageResult ? 'Whole-image CNN result' : 'Analysis result');
   const resultTone = /^positive/i.test(screenText) ? 'positive' : /^negative/i.test(screenText) ? 'negative' : 'other';
   const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && resultTone === 'positive') || (counts.Elongated ?? 0) > 0;
+  const showWholeImageScore = Boolean(analysis.image_cnn_prediction) && (!hasFinal || decisionSource === 'whole_image_cnn_fallback');
   return <>
     <Status tone="ready">{tr('Experimental research model output')}</Status>
     <div className={`lab-result-box ${resultTone}`} role="status">
       {tr(screenLabel)}: {tr(screenText)}
+      {analysis.screening_result && <span style={{ fontWeight: 500 }}> · {tr(analysis.screening_result)}</span>}
     </div>
     {showDoctorConsult && (
       <div className="lab-result-box positive" role="alert" style={{ marginTop: 0 }}>
         {tr('Doctor consultation required: If sickle cell features are detected or suspected, the patient must seek a qualified doctor’s consultation promptly for confirmatory testing (such as Hb electrophoresis / HPLC) and medical care.')}
       </div>
     )}
-    {analysis.image_cnn_prediction && <div className="lab-quality">
+    {showWholeImageScore && <div className="lab-quality">
       <p className="lab-muted" style={{ marginBottom: 0 }}>
-        {tr('Positive score')}: {(analysis.image_cnn_prediction.positive_probability * 100).toFixed(1)}% · {tr('Positive threshold')}: {(analysis.image_cnn_prediction.positive_threshold * 100).toFixed(0)}%
+        {tr('Whole-image CNN fallback score')}: {(analysis.image_cnn_prediction.positive_probability * 100).toFixed(1)}% · {tr('Positive threshold')}: {(analysis.image_cnn_prediction.positive_threshold * 100).toFixed(0)}%
         {' · '}{tr('CNN research output only; not a confirmed diagnosis.')} {tr(analysis.image_cnn_prediction.warning || '')}
       </p>
     </div>}

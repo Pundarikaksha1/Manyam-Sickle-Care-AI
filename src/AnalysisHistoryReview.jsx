@@ -161,11 +161,19 @@ export default function AnalysisHistoryReview() {
   const finalResult = ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(payload.final_result)
     ? payload.final_result
     : 'INCONCLUSIVE';
+  const hasFinal = ['POSITIVE', 'NEGATIVE'].includes(finalResult);
   const imageResult = ['Positive', 'Negative'].includes(payload.image_cnn_prediction?.prediction)
     ? payload.image_cnn_prediction.prediction
     : null;
-  const resultLabel = imageResult || finalResult;
+  const resultLabel = hasFinal
+    ? finalResult
+    : (imageResult || (finalResult === 'INCONCLUSIVE' ? 'Inconclusive' : (payload.screening_result || finalResult)));
   const resultTone = /^positive$/i.test(resultLabel) ? 'positive' : /^negative$/i.test(resultLabel) ? 'negative' : 'other';
+  const policyActive = ['ACTIVE', 'VALIDATED'].includes(payload.decision_policy?.status);
+  const policyDetail = policyActive
+    ? (payload.screening_result || payload.decision_policy?.rule || 'Active decision policy applied.')
+    : 'CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.';
+  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && resultTone === 'positive') || (counts.Elongated ?? 0) > 0;
   const counts = payload.morphology_counts || {};
   const pdfReport = (detail?.reports || []).find(r => r.report_type === 'pdf');
   const sortedRows = sortMode === 'priority'
@@ -173,8 +181,8 @@ export default function AnalysisHistoryReview() {
         const aPend = a.review_status === 'Pending Expert Review' ? 1 : 0;
         const bPend = b.review_status === 'Pending Expert Review' ? 1 : 0;
         if (aPend !== bPend) return bPend - aPend;
-        const aElong = a.elongated_count || (a.prediction_category === 'Elongated Present' ? 1 : 0);
-        const bElong = b.elongated_count || (b.prediction_category === 'Elongated Present' ? 1 : 0);
+        const aElong = a.elongated_count || (a.prediction_category === 'Positive' || a.prediction_category === 'Elongated Present' ? 1 : 0);
+        const bElong = b.elongated_count || (b.prediction_category === 'Positive' || b.prediction_category === 'Elongated Present' ? 1 : 0);
         if (aElong !== bElong) return bElong - aElong;
         return String(b.created_at).localeCompare(String(a.created_at));
       })
@@ -252,9 +260,9 @@ export default function AnalysisHistoryReview() {
                 <tbody>
                   {sortedRows.map(row => {
                     const pdf = (row.reports || []).find(rp => rp.report_type === 'pdf');
-                    const isUrgent = row.review_status === 'Pending Expert Review' && (row.elongated_count > 0 || row.prediction_category === 'Elongated Present');
-                    const rowOutcome = row.screening_result || '';
-                    const rowTone = /positive/i.test(rowOutcome) ? 'positive' : /negative/i.test(rowOutcome) ? 'negative' : 'other';
+                    const rowOutcome = row.screening_result || row.prediction_category || '';
+                    const rowTone = /positive|elongated present/i.test(rowOutcome) ? 'positive' : /negative/i.test(rowOutcome) ? 'negative' : 'other';
+                    const isUrgent = row.review_status === 'Pending Expert Review' && (rowTone === 'positive' || (row.elongated_count || 0) > 0);
                     return (
                       <tr key={row.analysis_id} style={isUrgent ? { background: '#fef2f2' } : undefined}>
                         <td data-label={tr('Analysis ID')}>
@@ -298,9 +306,9 @@ export default function AnalysisHistoryReview() {
             <div className="lab-two-col">
               <div>
                 <div className={`lab-result-box ${resultTone}`}>
-                  {tr(resultLabel)} · {tr('CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.')}
+                  {tr('Screening Result')}: {tr(resultLabel)} · {tr(policyDetail)}
                 </div>
-                {(resultTone === 'positive' || (counts.Elongated ?? 0) > 0) && (
+                {showDoctorConsult && (
                   <div className="lab-result-box positive" role="alert" style={{ marginTop: 0 }}>
                     {tr('Doctor consultation required: If sickle cell features are detected or suspected, the patient must seek a qualified doctor’s consultation promptly for confirmatory testing (such as Hb electrophoresis / HPLC) and medical care.')}
                   </div>

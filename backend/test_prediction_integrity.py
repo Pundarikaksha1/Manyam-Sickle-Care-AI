@@ -124,6 +124,62 @@ class TestPredictionIntegrityContract(unittest.TestCase):
                 self.assertTrue(math.isclose(probability, second["class_probabilities"][class_name], rel_tol=0, abs_tol=1e-5))
         json.dumps(result, allow_nan=False)
 
+    def test_negative_result_pdf_does_not_show_doctor_consult_even_if_whole_image_cnn_positive(self):
+        import report_service
+
+        record = {
+            "analysis_id": "test-neg-001",
+            "created_at": "2026-12-23T00:00:00Z",
+            "patient_id": "MS-2043",
+            "sample_id": "LAB-2401",
+            "model_version": "test-v1",
+            "payload": {
+                "image": "106.jpg",
+                "image_width": 640,
+                "image_height": 480,
+                "analysis_status": "NEGATIVE",
+                "final_result": "NEGATIVE",
+                "detected_candidates": 100,
+                "classified_candidates": 80,
+                "unclassified_candidates": 20,
+                "morphology_counts": {"Circular": 30, "Elongated": 0, "Other": 50},
+                "decision_policy": {
+                    "status": "ACTIVE",
+                    "source": "cell_morphology",
+                    "rule": "Positive if elongated count >= 1 or elongated ratio >= 5% among classified candidates; otherwise Negative.",
+                },
+                "image_cnn_prediction": {
+                    "prediction": "Positive",
+                    "positive_probability": 0.96,
+                    "negative_probability": 0.04,
+                    "positive_threshold": 0.15,
+                },
+                "candidates": [],
+                "explainability": {"available": False},
+            },
+        }
+        captured_texts = []
+        original_para = report_service.Paragraph
+
+        def _capture_para(text, *args, **kwargs):
+            captured_texts.append(str(text))
+            return original_para(text, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as td, patch.object(report_service, "Paragraph", side_effect=_capture_para):
+            pdf_path = Path(td) / "neg_test.pdf"
+            report_service._build_pdf_file(
+                pdf_path,
+                record,
+                patient_id="MS-2043",
+                sample_id="LAB-2401",
+                human_review_status="Pending Expert Review",
+                reviewer_name=None,
+                reviewer_comments=None,
+            )
+            self.assertTrue(pdf_path.is_file())
+        self.assertFalse(any("DOCTOR CONSULTATION REQUIRED" in t for t in captured_texts))
+        self.assertTrue(any("CLINICAL DISCLAIMER" in t for t in captured_texts))
+
 
 if __name__ == "__main__":
     unittest.main()

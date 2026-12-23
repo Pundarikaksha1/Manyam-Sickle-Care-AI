@@ -85,7 +85,7 @@ function Dashboard() {
   }, [session?.token]);
 
   const urgentQueue = aiAnalyses
-    .filter(a => a.review_status === 'Pending Expert Review' && (a.prediction_category === 'Elongated Present' || (a.elongated_count || 0) >= 1 || /Positive|Borderline/i.test(a.screening_result || '')))
+    .filter(a => a.review_status === 'Pending Expert Review' && (a.prediction_category === 'Positive' || a.prediction_category === 'Elongated Present' || (a.elongated_count || 0) >= 1 || /Positive|Borderline/i.test(a.screening_result || '')))
     .sort((a, b) => (b.elongated_count || 0) - (a.elongated_count || 0));
 
   const stats = [
