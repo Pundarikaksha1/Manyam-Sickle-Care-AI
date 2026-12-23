@@ -1,6 +1,7 @@
 .git/
 node_modules/
 dist/
+server/asset-manifest.generated.mjs
 artifacts/
 test-results/
 playwright-report/
