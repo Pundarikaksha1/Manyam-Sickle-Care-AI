@@ -41,6 +41,7 @@ training:
   finetune_fraction: 0.5        # share of the backbone (from the top) that is unfrozen
   dropout: 0.3
   l2: 0.0001
+  use_keras_augmentation: false
   early_stopping_patience: 7
   lr_patience: 3
   threads: 7

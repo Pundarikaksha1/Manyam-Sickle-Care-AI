@@ -1,0 +1,50 @@
+{
+  "files.exclude": {
+    "**/.git": true,
+    "**/__pycache__": true,
+    "**/*.pyc": true,
+    "**/node_modules": true,
+    "**/.venv": true,
+    "**/venv": true,
+    "dist": true,
+    "artifacts": true,
+    "test-results": true,
+    "playwright-report": true,
+    "dataset": true,
+    "ml": true,
+    "backend/generated_reports": true,
+    "**/*.log": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.venv": true,
+    "**/venv": true,
+    "**/__pycache__": true,
+    "dist": true,
+    "dataset": true,
+    "ml": true,
+    "public/ocr": true,
+    "public/opencv": true,
+    "public/pdf": true,
+    "backend/generated_reports": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/.venv/**": true,
+    "**/venv/**": true,
+    "**/__pycache__/**": true,
+    "**/dataset/**": true,
+    "**/ml/**": true,
+    "**/dist/**": true
+  },
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+  "python.analysis.exclude": [
+    "**/node_modules",
+    "**/.venv",
+    "**/dataset",
+    "**/ml"
+  ],
+  "files.eol": "\n",
+  "editor.formatOnSave": true,
+  "editor.tabSize": 2
+}

@@ -178,7 +178,9 @@ def generate_smear_and_cell_explanations(
         preview_rgb = original_rgb
 
     smear_heatmap = np.zeros((ph, pw), dtype=np.float32)
+    annotated_preview = preview_rgb.copy()
     cell_explanations = []
+    max_cell_cards = max(max_cell_cards, 12)
 
     selected_rows = classified.head(max_cells_for_smear).to_dict(orient="records")
     for row in selected_rows:
@@ -205,8 +207,8 @@ def generate_smear_and_cell_explanations(
         y2 = min(h, y1 + csize)
         px1 = max(0, int(round(x1 * scale)))
         py1 = max(0, int(round(y1 * scale)))
-        px2 = min(pw, max(px1 + 1, int(round(x2 * scale))))
-        py2 = min(ph, max(py1 + 1, int(round(y2 * scale))))
+        px2 = min(pw, max(px1 + 12, int(round(x2 * scale))))
+        py2 = min(ph, max(py1 + 12, int(round(y2 * scale))))
         if px2 > px1 and py2 > py1:
             patch_map = cv2.resize(
                 raw_map,
@@ -218,6 +220,20 @@ def generate_smear_and_cell_explanations(
                 np.clip(patch_map, 0.0, 1.0),
             )
 
+        pred_cls = class_names[used_idx]
+        box_color = (220, 38, 38) if pred_cls == "Elongated" else (22, 163, 74) if pred_cls == "Circular" else (234, 179, 8)
+        cv2.rectangle(annotated_preview, (px1, py1), (px2, py2), box_color, 2)
+        cv2.putText(
+            annotated_preview,
+            f"#{cid}",
+            (px1, max(12, py1 - 3)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.36,
+            box_color,
+            1,
+            cv2.LINE_AA,
+        )
+
         if len(cell_explanations) < max_cell_cards:
             c_heat, c_over = render_gradcam_visuals(crop, raw_map, alpha=0.45)
             cell_explanations.append({
@@ -225,7 +241,7 @@ def generate_smear_and_cell_explanations(
                 "x": ox,
                 "y": oy,
                 "crop_size": csize,
-                "predicted_class": class_names[used_idx],
+                "predicted_class": pred_cls,
                 "confidence_percent": round(conf * 100.0, 2),
                 "safety_result": row.get("Safety Result", "Review Required"),
                 "original_crop": _encode_png_data_url(crop),
@@ -240,7 +256,7 @@ def generate_smear_and_cell_explanations(
         }
 
     smear_heat_rgb, smear_overlay_rgb = render_gradcam_visuals(
-        preview_rgb, smear_heatmap, alpha=0.45
+        annotated_preview, smear_heatmap, alpha=0.45
     )
 
     top_cell = cell_explanations[0]
@@ -253,6 +269,7 @@ def generate_smear_and_cell_explanations(
         "dominant_predicted_class": top_cell["predicted_class"],
         "dominant_confidence_percent": top_cell["confidence_percent"],
         "original_image": _encode_png_data_url(preview_rgb),
+        "annotated_preview": _encode_png_data_url(annotated_preview),
         "heatmap_image": _encode_png_data_url(smear_heat_rgb),
         "overlay_image": _encode_png_data_url(smear_overlay_rgb),
         "cell_explanations": cell_explanations,

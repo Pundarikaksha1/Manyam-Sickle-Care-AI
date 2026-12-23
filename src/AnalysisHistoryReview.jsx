@@ -161,6 +161,11 @@ export default function AnalysisHistoryReview() {
   const finalResult = ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(payload.final_result)
     ? payload.final_result
     : 'INCONCLUSIVE';
+  const imageResult = ['Positive', 'Negative'].includes(payload.image_cnn_prediction?.prediction)
+    ? payload.image_cnn_prediction.prediction
+    : null;
+  const resultLabel = imageResult || finalResult;
+  const resultTone = /^positive$/i.test(resultLabel) ? 'positive' : /^negative$/i.test(resultLabel) ? 'negative' : 'other';
   const counts = payload.morphology_counts || {};
   const pdfReport = (detail?.reports || []).find(r => r.report_type === 'pdf');
   const sortedRows = sortMode === 'priority'
@@ -248,6 +253,8 @@ export default function AnalysisHistoryReview() {
                   {sortedRows.map(row => {
                     const pdf = (row.reports || []).find(rp => rp.report_type === 'pdf');
                     const isUrgent = row.review_status === 'Pending Expert Review' && (row.elongated_count > 0 || row.prediction_category === 'Elongated Present');
+                    const rowOutcome = row.screening_result || '';
+                    const rowTone = /positive/i.test(rowOutcome) ? 'positive' : /negative/i.test(rowOutcome) ? 'negative' : 'other';
                     return (
                       <tr key={row.analysis_id} style={isUrgent ? { background: '#fef2f2' } : undefined}>
                         <td data-label={tr('Analysis ID')}>
@@ -257,7 +264,10 @@ export default function AnalysisHistoryReview() {
                         </td>
                         <td data-label={tr('Patient ID')}>{row.patient_id || 'Not provided'}</td>
                         <td data-label={tr('Date')}>{row.created_at.slice(0, 10)}</td>
-                        <td data-label={tr('Category')}>{row.prediction_category}</td>
+                        <td data-label={tr('Category')}>
+                          {row.prediction_category}
+                          <span className={`lab-status ${rowTone}`} style={{ marginLeft: '6px' }}>{tr(rowTone === 'positive' ? 'Positive' : rowTone === 'negative' ? 'Negative' : 'Inconclusive')}</span>
+                        </td>
                         <td data-label={tr('Review Status')}><span className="lab-status neutral">{tr(row.review_status)}</span></td>
                         <td data-label={tr('Model Version')}><small>{row.model_version}</small></td>
                         <td data-label={tr('Actions')}>
@@ -287,7 +297,14 @@ export default function AnalysisHistoryReview() {
           {loadingDetail || !detail ? <p className="lab-muted">{tr('Loading analysis details…')}</p> : (
             <div className="lab-two-col">
               <div>
-                <div className="lab-warning">{tr(finalResult)} · {tr('CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.')}</div>
+                <div className={`lab-result-box ${resultTone}`}>
+                  {tr(resultLabel)} · {tr('CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.')}
+                </div>
+                {(resultTone === 'positive' || (counts.Elongated ?? 0) > 0) && (
+                  <div className="lab-result-box positive" role="alert" style={{ marginTop: 0 }}>
+                    {tr('Doctor consultation required: If sickle cell features are detected or suspected, the patient must seek a qualified doctor’s consultation promptly for confirmatory testing (such as Hb electrophoresis / HPLC) and medical care.')}
+                  </div>
+                )}
                 <div className="lab-findings">
                   <div><span>{tr('Detected candidates')}</span><strong>{detail.detected_candidates}</strong></div>
                   <div><span>{tr('Classified')}</span><strong>{detail.classified_candidates}</strong></div>

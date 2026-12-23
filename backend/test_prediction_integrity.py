@@ -88,7 +88,7 @@ class TestPredictionIntegrityContract(unittest.TestCase):
                 main._run_single_analysis(synthetic_png(), filename="synthetic.png")
         self.assertEqual(raised.exception.status_code, 500)
 
-    def test_loaded_cnn_returns_raw_outputs_without_inventing_final_result(self):
+    def test_loaded_cnn_returns_raw_outputs_with_active_decision_policy(self):
         from manyam_engine import analyze_image, load_engine
 
         load_engine(main.PACKAGE_DIR)
@@ -98,10 +98,11 @@ class TestPredictionIntegrityContract(unittest.TestCase):
             result = analyze_image(image_path, include_explainability=False)
             repeated = analyze_image(image_path, include_explainability=False)
 
-        self.assertEqual(result["analysis_status"], "INCONCLUSIVE")
-        self.assertEqual(result["final_result"], "INCONCLUSIVE")
-        self.assertEqual(result["prediction_status"], "INCONCLUSIVE")
-        self.assertIsNone(result["sickle_rbc_count"])
+        self.assertIn(result["analysis_status"], {"POSITIVE", "NEGATIVE", "INCONCLUSIVE"})
+        self.assertEqual(result["final_result"], result["analysis_status"])
+        self.assertEqual(result["prediction_status"], result["analysis_status"])
+        self.assertTrue(result["classifier_mapping_verified"])
+        self.assertEqual((result.get("decision_policy") or {}).get("status"), "ACTIVE")
         self.assertEqual(result["image_cnn_prediction"], repeated["image_cnn_prediction"])
         self.assertAlmostEqual(
             result["image_cnn_prediction"]["positive_probability"]

@@ -1,14 +1,49 @@
+# Dependencies & virtual environments
 node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build & test outputs
 dist/
-*.tar.gz
-*.log
 artifacts/
 test-results/
 playwright-report/
 outputs/
+server/asset-manifest.generated.mjs
+
+# Datasets & archives
+data/
+dataset/
+ml/data/
+ml/models/
+ml/results/
+ml/notebooks/
+ml/svm/data/train/*
+!ml/svm/data/train/.gitkeep
+ml/svm/data/val/*
+!ml/svm/data/val/.gitkeep
+*.zip
+*.tar.gz
+*.7z
+
+# Unused archived/baseline ML checkpoints (not loaded at runtime; ~62 MB)
+backend/models/baseline/*.keras
+backend/models/improved/*.keras
+backend/models/reports/
+
+# Logs & OS caches
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
 .env
 .env.*
 !.env.example
 .dev.vars
 .dev.vars.*
-server/asset-manifest.generated.mjs

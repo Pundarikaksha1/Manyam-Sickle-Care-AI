@@ -38,8 +38,8 @@ function reportStatus(sample) {
 }
 function Status({ children, tone = 'neutral' }) { return <span className={`lab-status ${tone}`}>{children}</span>; }
 function displayMorphologyLabel(cls) {
-  if (cls === 'Circular') return 'CNN Circular candidate (unverified mapping)';
-  if (cls === 'Elongated') return 'Elongated CNN candidate (unverified mapping)';
+  if (cls === 'Circular') return 'Normal (Circular)';
+  if (cls === 'Elongated') return 'Sickle Shape (Elongated)';
   if (cls === 'Other') return 'Abnormal (Other)';
   return cls || 'Not Classified';
 }
@@ -228,18 +228,26 @@ function AnalysisSummary({ analysis, sample }) {
   const finalResult = ['INCONCLUSIVE', 'POSITIVE', 'NEGATIVE', 'ANALYSIS_FAILED'].includes(analysis.final_result)
     ? analysis.final_result
     : 'INCONCLUSIVE';
+  const hasFinal = ['POSITIVE', 'NEGATIVE'].includes(finalResult);
   const imageResult = ['Positive', 'Negative'].includes(analysis.image_cnn_prediction?.prediction)
     ? analysis.image_cnn_prediction.prediction
     : null;
-  const screenText = imageResult || (finalResult === 'INCONCLUSIVE'
-    ? 'Inconclusive'
-    : (analysis.screening_result || finalResult));
-  const screenLabel = imageResult ? 'Whole-image CNN result' : 'Analysis result';
+  const screenText = hasFinal
+    ? finalResult
+    : (imageResult || (finalResult === 'INCONCLUSIVE' ? 'Inconclusive' : (analysis.screening_result || finalResult)));
+  const screenLabel = hasFinal ? 'Screening Result' : (imageResult ? 'Whole-image CNN result' : 'Analysis result');
+  const resultTone = /^positive/i.test(screenText) ? 'positive' : /^negative/i.test(screenText) ? 'negative' : 'other';
+  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && resultTone === 'positive') || (counts.Elongated ?? 0) > 0;
   return <>
     <Status tone="ready">{tr('Experimental research model output')}</Status>
-    <p className="lab-muted" style={{ fontWeight: 700, margin: '10px 0' }}>
+    <div className={`lab-result-box ${resultTone}`} role="status">
       {tr(screenLabel)}: {tr(screenText)}
-    </p>
+    </div>
+    {showDoctorConsult && (
+      <div className="lab-result-box positive" role="alert" style={{ marginTop: 0 }}>
+        {tr('Doctor consultation required: If sickle cell features are detected or suspected, the patient must seek a qualified doctor’s consultation promptly for confirmatory testing (such as Hb electrophoresis / HPLC) and medical care.')}
+      </div>
+    )}
     {analysis.image_cnn_prediction && <div className="lab-quality">
       <p className="lab-muted" style={{ marginBottom: 0 }}>
         {tr('Positive score')}: {(analysis.image_cnn_prediction.positive_probability * 100).toFixed(1)}% · {tr('Positive threshold')}: {(analysis.image_cnn_prediction.positive_threshold * 100).toFixed(0)}%
@@ -336,8 +344,10 @@ function Analysis() {
     setPreviews([]);
     if (sample) update(sample.sampleId, { analysis: null });
     if (!files.length) return;
-    const valid = files.filter(file => ['image/png', 'image/jpeg'].includes(file.type) && file.size <= 10 * 1024 * 1024);
-    if (!valid.length) { setMessage('Choose JPEG or PNG blood smear images smaller than 10 MB.'); return; }
+    const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/x-ms-bmp', 'image/tiff', 'image/gif']);
+    const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp|bmp|tiff?|gif)$/i;
+    const valid = files.filter(file => (ALLOWED_IMAGE_TYPES.has((file.type || '').toLowerCase()) || ALLOWED_IMAGE_EXT.test(file.name || '')) && file.size <= 10 * 1024 * 1024);
+    if (!valid.length) { setMessage('Choose JPEG, PNG, WebP, BMP, TIFF, or GIF blood smear images (or paste a screenshot) smaller than 10 MB.'); return; }
     try {
       const loaded = await Promise.all(valid.map(file => new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -391,6 +401,7 @@ function Analysis() {
       };
       const form = new FormData();
       let newResults = [];
+      let batch = null;
       if (previews.length === 1) {
         form.append('file', previews[0].file, previews[0].file.name);
         if (sample?.patientId) form.append('patient_id', sample.patientId);
@@ -412,7 +423,7 @@ function Analysis() {
         if (sample?.patientId) form.append('patient_id', sample.patientId);
         if (sample?.sampleId) form.append('sample_id', sample.sampleId);
         const response = await submitAnalysis('/api/v1/analyze-smears', form);
-        const batch = await response.json().catch(() => ({}));
+        batch = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
           if (response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
@@ -422,12 +433,13 @@ function Analysis() {
           throw new Error('The backend returned incomplete or invalid model results.');
         }
         newResults = (batch.results || []).map(result => ({ ...result, quality, demo: false }));
-        if (!newResults.length) throw new Error(batch.errors?.[0]?.detail || 'No uploaded images could be processed.');
+        if (!newResults.length) throw new Error(batch.errors?.[0]?.detail || 'No uploaded images were valid blood smear microscopy images.');
       }
       if (requestId !== analysisJob.current) return;
       const prevHistory = Array.isArray(sample.analysisHistory) ? sample.analysisHistory : [];
       update(sample.sampleId, { analysis: newResults[0], analysisHistory: [...newResults, ...prevHistory] });
-      setMessage(`Analysis completed for ${newResults.length} image${newResults.length === 1 ? '' : 's'}. Results are experimental and require expert review.`);
+      const skippedMsg = Array.isArray(batch?.errors) && batch.errors.length ? ` (${batch.errors.length} non-smear or invalid image${batch.errors.length === 1 ? '' : 's'} rejected.)` : '';
+      setMessage(`Analysis completed for ${newResults.length} image${newResults.length === 1 ? '' : 's'}. Results are experimental and require expert review.${skippedMsg}`);
     } catch (error) {
       if (requestId !== analysisJob.current) return;
       setMessage(error instanceof TypeError ? 'The research AI backend could not be reached. Start the local backend and try again.' : error.message);
@@ -435,9 +447,26 @@ function Analysis() {
       if (requestId === analysisJob.current) setRunning(false);
     }
   }
+  function handlePaste(event) {
+    const items = Array.from(event.clipboardData?.items || []);
+    const pasted = items
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map((item, idx) => {
+        const raw = item.getAsFile();
+        if (!raw) return null;
+        if (raw.name) return raw;
+        const ext = (raw.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+        return new File([raw], `screenshot-${Date.now()}-${idx}.${ext}`, { type: raw.type });
+      })
+      .filter(Boolean);
+    if (pasted.length) {
+      event.preventDefault();
+      chooseImages(pasted);
+    }
+  }
   const history = Array.isArray(sample?.analysisHistory) ? sample.analysisHistory : [];
   const activeAnalysis = sample?.analysis && !sample.analysis.demo ? sample.analysis : null;
-  return <div className="lab-page"><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><DemoNote /><div className="lab-warning">{tr('Research prototype only. Results are experimental, not a diagnosis, and require expert review.')}</div><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG or PNG · up to 10 MB each · single or multiple images')}</span><input type="file" accept="image/png,image/jpeg" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button><p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
+  return <div className="lab-page" onPaste={handlePaste}><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG, PNG, WebP, BMP, TIFF, GIF or paste screenshot (Ctrl+V) · up to 10 MB each')}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.gif" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button><p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
 }
 
 function LabResults() {

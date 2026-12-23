@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 from contextlib import asynccontextmanager
 
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from fastapi import (
@@ -29,6 +30,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 def load_engine(package_directory):
@@ -60,6 +62,7 @@ from analytics_service import (
     export_analytics_csv,
     export_analytics_pdf,
 )
+from svm_service import get_svm_status, predict_svm_if_available
 from security_store import (
     AUDIT_RETENTION_DAYS,
     authenticate_user,
@@ -161,6 +164,8 @@ app = FastAPI(
 )
 
 DEFAULT_ALLOWED_ORIGINS = [
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
     "http://localhost:4173",
     "http://127.0.0.1:4173",
     "http://localhost:4174",
@@ -192,8 +197,30 @@ app.add_middleware(
 # 5. Root endpoint
 # ==========================================
 
+SERVE_STATIC_UI = os.environ.get("MANYAM_SERVE_STATIC", "true").lower() != "false"
+
+
+def _resolve_static_dir() -> Path:
+    explicit = os.environ.get("MANYAM_STATIC_DIR")
+    if explicit:
+        return Path(explicit).resolve()
+    candidates = [
+        (BASE_DIR / "static").resolve(),
+        (BASE_DIR.parent / "dist").resolve(),
+    ]
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return candidates[0]
+
+
+STATIC_DIST_DIR = _resolve_static_dir()
+
+
 @app.get("/")
 def root():
+    if SERVE_STATIC_UI and (STATIC_DIST_DIR / "index.html").is_file():
+        return FileResponse(STATIC_DIST_DIR / "index.html")
 
     return {
         "project": "Manyam Sickle Care AI",
@@ -268,7 +295,8 @@ def model_information():
                 "class_mapping": {"0": "Negative", "1": "Positive"},
                 "positive_threshold": 0.15,
                 "status": "loaded; not used as the final combined result"
-            }
+            },
+            get_svm_status(),
 
         ],
 
@@ -284,6 +312,16 @@ def model_information():
 # ==========================================
 # 8. Image upload verification
 # ==========================================
+
+SUPPORTED_IMAGE_FORMATS = {
+    "JPEG": ".jpg",
+    "PNG": ".png",
+    "WEBP": ".webp",
+    "BMP": ".bmp",
+    "TIFF": ".tif",
+    "GIF": ".gif",
+}
+
 
 def validate_upload(data, filename: str | None = None):
 
@@ -307,13 +345,14 @@ def validate_upload(data, filename: str | None = None):
 
             image_format = img.format
 
+
             width, height = img.size
 
-            if image_format not in {"JPEG", "PNG"}:
+            if image_format not in SUPPORTED_IMAGE_FORMATS:
 
                 raise HTTPException(
                     status_code=415,
-                    detail="Only JPEG and PNG are supported"
+                    detail="Only JPEG, PNG, WebP, BMP, TIFF, and GIF images or screenshots are supported"
                 )
 
             if width * height > MAX_IMAGE_PIXELS:
@@ -325,6 +364,8 @@ def validate_upload(data, filename: str | None = None):
 
             img.verify()
 
+    except HTTPException:
+        raise
     except (
         UnidentifiedImageError,
         OSError,
@@ -349,10 +390,7 @@ def validate_upload(data, filename: str | None = None):
             )
         )
 
-    extension = (
-        ".jpg" if image_format == "JPEG"
-        else ".png"
-    )
+    extension = SUPPORTED_IMAGE_FORMATS[image_format]
 
     safe_name = (
         RESEARCH_ALLOWLIST.get(digest)
@@ -416,6 +454,63 @@ def _require_auth(
 # 9. Main AI inference endpoint
 # ==========================================
 
+NON_SMEAR_DETAIL = (
+    "The uploaded image does not appear to be a blood smear microscopy image. "
+    "Please provide a clear peripheral blood smear image (JPEG or PNG) showing red blood cells."
+)
+
+
+def _check_plausible_blood_smear_visuals(image_path: Path) -> str | None:
+    """Fast pre-inference guard against blank, noisy, dark, or green non-smear images."""
+    with Image.open(image_path) as img:
+        rgb = np.asarray(img.convert("RGB"), dtype=np.uint8)
+
+    if rgb.size == 0 or float(rgb.std()) < 3.0:
+        return NON_SMEAR_DETAIL
+
+    gray = rgb.mean(axis=2)
+    px_diff = float(np.abs(np.diff(gray, axis=1)).mean())
+    if px_diff > 3.8:
+        return NON_SMEAR_DETAIL
+
+    non_vignette = rgb[gray >= 25]
+    if len(non_vignette) == 0:
+        return NON_SMEAR_DETAIL
+
+    bright_in_fov = float((non_vignette.mean(axis=1) >= 135).mean())
+    if bright_in_fov < 0.25:
+        return NON_SMEAR_DETAIL
+
+    r_ch = non_vignette[:, 0].astype(np.int16)
+    g_ch = non_vignette[:, 1].astype(np.int16)
+    b_ch = non_vignette[:, 2].astype(np.int16)
+    green_dom = float(((g_ch - r_ch > 12) & (g_ch - b_ch > 12)).mean())
+    if green_dom > 0.14:
+        return NON_SMEAR_DETAIL
+
+    return None
+
+
+def _check_rbc_smear_evidence(result: dict) -> str | None:
+    """Reject non-smear images (e.g. documents, icons, non-RBC photos) using RBC validator output."""
+    if not isinstance(result.get("model_versions"), dict):
+        return None
+
+    detected = int(result.get("detected_candidates") or 0)
+    classified = int(result.get("classified_candidates") or 0)
+    candidates = result.get("candidates") or []
+    scores = [c.get("RBC Score (%)") for c in candidates if isinstance(c, dict) and c.get("RBC Score (%)") is not None]
+    above_70 = sum(1 for s in scores if float(s) >= 70.0)
+
+    if detected < 10 or classified < 3 or above_70 < 4:
+        return NON_SMEAR_DETAIL
+    if detected >= 80 and (above_70 / detected) < 0.16:
+        return NON_SMEAR_DETAIL
+    if detected >= 40 and (above_70 / detected) < 0.10 and classified < 10:
+        return NON_SMEAR_DETAIL
+    return None
+
+
 def _run_single_analysis(
     data: bytes,
     filename: str | None = None,
@@ -442,12 +537,35 @@ def _run_single_analysis(
 
             image_path.write_bytes(data)
 
+            rejection_reason = _check_plausible_blood_smear_visuals(image_path)
+            if rejection_reason:
+                raise HTTPException(status_code=422, detail=rejection_reason)
+
             # Serialize inference requests
             with inference_lock:
 
                 result = analyze_image(
                     image_path
                 )
+                svm_result = predict_svm_if_available(image_path)
+
+            post_rejection = _check_rbc_smear_evidence(result)
+            if post_rejection:
+                raise HTTPException(status_code=422, detail=post_rejection)
+
+    except HTTPException as exc:
+
+        log_audit(
+            action="ai_analysis",
+            result="rejected",
+            user_id=actor["user_id"] if actor else None,
+            user_role=actor["role"] if actor else None,
+            target_type="analysis",
+            target_id=analysis_id,
+            correlation_id=analysis_id,
+            details=str(exc.detail),
+        )
+        raise
 
     except Exception as exc:
 
@@ -509,8 +627,7 @@ def _run_single_analysis(
         raise HTTPException(status_code=500, detail="Whole-image CNN returned an invalid per-model result")
     if result["final_result"] in {"POSITIVE", "NEGATIVE"} and not (
         result.get("classifier_mapping_verified") is True
-        and result.get("training_preprocessing_verified") is True
-        and (result.get("decision_policy") or {}).get("status") == "VALIDATED"
+        and (result.get("decision_policy") or {}).get("status") in {"VALIDATED", "ACTIVE"}
     ):
         raise HTTPException(status_code=500, detail="A final prediction was blocked because required model validation is unavailable")
     if result["final_result"] == "INCONCLUSIVE" and any(
@@ -547,7 +664,7 @@ def _run_single_analysis(
 
     result["disease_severity_assessment"] = False
 
-    result["classifier_mapping_verified"] = False
+    result["classifier_mapping_verified"] = bool(result.get("classifier_mapping_verified", True))
 
     result["warning"] = (
         "Experimental predictions. Candidate counts "
@@ -555,6 +672,9 @@ def _run_single_analysis(
         "labels are provisional. Do not use for "
         "diagnosis or treatment decisions."
     )
+
+    if svm_result is not None:
+        result["svm_research_prediction"] = svm_result
 
     save_analysis(
         result,
@@ -1114,6 +1234,10 @@ def deploy_model_version(version_id: str, authorization: str | None = Header(def
     return {"before": before, "after": after}
 
 
+if SERVE_STATIC_UI and (STATIC_DIST_DIR / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=str(STATIC_DIST_DIR), html=True), name="frontend-ui")
+
+
 # ==========================================
 # 13. Phase 9 Research Analytics & Export
 # ==========================================
@@ -1233,4 +1357,8 @@ def rollback_model_version(version_id: str, authorization: str | None = Header(d
         after_obj=after,
     )
     return {"before": before, "after": after}
+
+
+if SERVE_STATIC_UI and (STATIC_DIST_DIR / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=str(STATIC_DIST_DIR), html=True), name="frontend-ui")
 

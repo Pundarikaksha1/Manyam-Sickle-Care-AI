@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import csv
 import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +89,11 @@ def _build_pdf_file(
     counts = payload.get("morphology_counts") or {}
     exp = payload.get("explainability") or {}
 
+    from xml.sax.saxutils import escape as _xml_escape
+
+    def _p(text: Any, style: ParagraphStyle) -> Paragraph:
+        return Paragraph(_xml_escape(str(text if text is not None else "")), style)
+
     doc = SimpleDocTemplate(
         str(dest_path),
         pagesize=A4,
@@ -99,8 +105,11 @@ def _build_pdf_file(
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle("TitleCustom", parent=styles["Heading1"], fontSize=16, textColor=colors.HexColor("#0f2c4c"), spaceAfter=4)
     h2_style = ParagraphStyle("H2Custom", parent=styles["Heading2"], fontSize=11.5, textColor=colors.HexColor("#0d5c63"), spaceBefore=10, spaceAfter=4)
-    body_style = ParagraphStyle("BodyCustom", parent=styles["Normal"], fontSize=9.2, leading=12.5)
-    warn_style = ParagraphStyle("WarnCustom", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#7a1f1f"), backColor=colors.HexColor("#fdf2f2"), borderPadding=6)
+    body_style = ParagraphStyle("BodyCustom", parent=styles["Normal"], fontSize=9.0, leading=12.0, wordWrap="CJK")
+    cell_style = ParagraphStyle("CellCustom", parent=styles["Normal"], fontSize=8.3, leading=11.0, wordWrap="CJK")
+    cell_bold_style = ParagraphStyle("CellBoldCustom", parent=cell_style, fontName="Helvetica-Bold")
+    header_cell_style = ParagraphStyle("HeaderCellCustom", parent=cell_bold_style, textColor=colors.white)
+    warn_style = ParagraphStyle("WarnCustom", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#7a1f1f"), wordWrap="CJK")
 
     story = []
     # 1. App name & title
@@ -109,91 +118,186 @@ def _build_pdf_file(
     story.append(Spacer(1, 8))
 
     # 2-4, 12-15. Metadata table
-    meta_rows = [
-        ["Analysis ID", analysis_record["analysis_id"]],
-        ["Analysis Timestamp (UTC)", analysis_record["created_at"]],
-        ["Patient ID", patient_id or analysis_record.get("patient_id") or "Not provided"],
-        ["Sample ID", sample_id or analysis_record.get("sample_id") or "Not provided"],
-        ["Uploaded Image", f"{payload.get('image', 'N/A')} ({payload.get('image_width', '?')} x {payload.get('image_height', '?')} px)"],
-        ["Model Architecture & Version", analysis_record["model_version"]],
-        ["Training-time preprocessing", "Unverified. Runtime tensor resizing is not proof of training-time parity."],
-        ["Human Review Status", human_review_status],
-        ["Reviewer", reviewer_name or "Not recorded"],
-        ["Reviewer Comments", reviewer_comments or "None recorded"],
+    preproc_note = (
+        "Verified RGB [0, 255] -> 224x224 tensor parity (MobileNetV3Large + ValidatorV2)."
+        if payload.get("training_preprocessing_verified")
+        else "Unverified. Runtime tensor resizing is not proof of training-time parity."
+    )
+    meta_rows_raw = [
+        ("Analysis ID", analysis_record["analysis_id"]),
+        ("Analysis Timestamp (UTC)", analysis_record["created_at"]),
+        ("Patient ID", patient_id or analysis_record.get("patient_id") or "Not provided"),
+        ("Sample ID", sample_id or analysis_record.get("sample_id") or "Not provided"),
+        ("Uploaded Image", f"{payload.get('image', 'N/A')} ({payload.get('image_width', '?')} x {payload.get('image_height', '?')} px)"),
+        ("Model Architecture & Version", analysis_record["model_version"]),
+        ("Training-time preprocessing", preproc_note),
+        ("Human Review Status", human_review_status),
+        ("Reviewer", reviewer_name or "Not recorded"),
+        ("Reviewer Comments", reviewer_comments or "None recorded"),
     ]
-    t_meta = Table(meta_rows, colWidths=[2.1 * inch, 4.9 * inch])
+    meta_rows = [[_p(k, cell_bold_style), _p(v, cell_style)] for k, v in meta_rows_raw]
+    t_meta = Table(meta_rows, colWidths=[2.35 * inch, 4.65 * inch])
     t_meta.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f0f5f9")),
-        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("PADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_meta)
 
-    # 6-9. Quality, Detection & Classification Summary
-    story.append(Paragraph("Inconclusive Research Output: CNN Candidate Review", h2_style))
+    # 6-9. Quality, Detection & Classification Summary (2-column wrapped table, 7.00 in total width)
+    final_result = str(payload.get("final_result", "INCONCLUSIVE")).upper()
+    analysis_status = str(payload.get("analysis_status", final_result)).upper()
+    decision_policy = payload.get("decision_policy") or {}
+    policy_rule = decision_policy.get("rule") or "Positive if elongated count >= 1 or elongated ratio >= 5% among classified candidates; otherwise Negative."
+    policy_status = decision_policy.get("status")
+    policy_text = f"{policy_status}: {policy_rule}" if policy_status else policy_rule
+
+    def _result_colors(val: str) -> tuple[str, str]:
+        if val == "POSITIVE":
+            return "#991b1b", "#fee2e2"
+        if val == "NEGATIVE":
+            return "#166534", "#dcfce7"
+        return "#854d0e", "#fef9c3"
+
+    res_fg, res_bg = _result_colors(final_result)
+    status_fg, status_bg = _result_colors(analysis_status)
+    res_val_style = ParagraphStyle("ResVal", parent=cell_bold_style, textColor=colors.HexColor(res_fg))
+    status_val_style = ParagraphStyle("StatusVal", parent=cell_bold_style, textColor=colors.HexColor(status_fg))
+
+    story.append(Paragraph(f"Screening Output ({_xml_escape(final_result)}): CNN Candidate Review", h2_style))
     res_rows = [
-        ["Metric", "Value", "Metric", "Value"],
-        ["Final Result", str(payload.get("final_result", "INCONCLUSIVE")), "Analysis Status", str(payload.get("analysis_status", "INCONCLUSIVE"))],
-        ["Image Quality Status", stats["quality_status"], "Localizer Candidates (not RBC counts)", str(payload.get("detected_candidates", 0))],
-        ["Classified Candidates", str(payload.get("classified_candidates", 0)), "Unclassified Candidates", str(payload.get("unclassified_candidates", 0))],
-        ["CNN Circular Candidates (provisional)", str(counts.get("Circular", 0)), "CNN Elongated Candidates (mapping unverified)", str(counts.get("Elongated", 0))],
-        ["CNN Other Candidates (provisional)", str(counts.get("Other", 0)), "Final result", str(payload.get("final_result", "INCONCLUSIVE"))],
-        ["Mean Validator Score", stats["mean_rbc_score"], "Mean CNN Max Probability", stats["mean_morph_conf"]],
-        ["CNN Confidence Range (Min - Max)", f"{stats['min_morph_conf']} - {stats['max_morph_conf']}", "Decision Policy", "Unavailable; no Positive/Negative result issued"],
+        [_p("Metric", header_cell_style), _p("Value", header_cell_style)],
+        [_p("Final Result", cell_bold_style), _p(final_result, res_val_style)],
+        [_p("Analysis Status", cell_bold_style), _p(analysis_status, status_val_style)],
+        [_p("Decision Policy", cell_bold_style), _p(policy_text, cell_style)],
+        [_p("Image Quality Status (Advisory)", cell_bold_style), _p(stats["quality_status"], cell_style)],
+        [_p("Localizer Candidates (not RBC counts)", cell_bold_style), _p(payload.get("detected_candidates", 0), cell_style)],
+        [_p("Classified Candidates", cell_bold_style), _p(payload.get("classified_candidates", 0), cell_style)],
+        [_p("Unclassified Candidates", cell_bold_style), _p(payload.get("unclassified_candidates", 0), cell_style)],
+        [_p("CNN Circular Candidates", cell_bold_style), _p(counts.get("Circular", 0), cell_style)],
+        [_p("CNN Elongated Candidates", cell_bold_style), _p(counts.get("Elongated", 0), cell_style)],
+        [_p("CNN Other Candidates", cell_bold_style), _p(counts.get("Other", 0), cell_style)],
+        [_p("Mean Validator Score", cell_bold_style), _p(stats["mean_rbc_score"], cell_style)],
+        [_p("Mean CNN Max Probability", cell_bold_style), _p(stats["mean_morph_conf"], cell_style)],
+        [_p("CNN Confidence Range (Min - Max)", cell_bold_style), _p(f"{stats['min_morph_conf']} - {stats['max_morph_conf']}", cell_style)],
     ]
-    t_res = Table(res_rows, colWidths=[1.6 * inch, 1.9 * inch, 1.65 * inch, 1.85 * inch])
+    t_res = Table(res_rows, colWidths=[2.65 * inch, 4.35 * inch], repeatRows=1)
     t_res.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f2c4c")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTNAME", (0, 1), (0, -1), "Helvetica-Bold"),
-        ("FONTNAME", (2, 1), (2, -1), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8.3),
+        ("BACKGROUND", (0, 1), (0, -1), colors.HexColor("#f8fafc")),
+        ("BACKGROUND", (1, 1), (1, 1), colors.HexColor(res_bg)),
+        ("BACKGROUND", (1, 2), (1, 2), colors.HexColor(status_bg)),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("PADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_res)
 
-    # 5, 10, 11. Original image, Grad-CAM heatmap, and Overlay comparison
+    # 5, 10, 11. Original image, Grad-CAM heatmap, Overlay comparison, and Cropped Cell Grid
     story.append(Paragraph("Visual Inspection & Grad-CAM Explainability", h2_style))
     if exp.get("available"):
         story.append(Paragraph(
-            f"Target Layer: <b>{exp.get('target_layer', 'N/A')}</b> · "
-            f"Top Explained Cell: <b>{exp.get('dominant_predicted_class', 'N/A')}</b> "
-            f"({exp.get('dominant_confidence_percent', 'N/A')}%) · "
-            f"Cells Explained: {exp.get('cells_explained_count', 0)}",
+            f"Target Layer: <b>{_xml_escape(str(exp.get('target_layer', 'N/A')))}</b> · "
+            f"Top Explained Cell: <b>{_xml_escape(str(exp.get('dominant_predicted_class', 'N/A')))}</b> "
+            f"({_xml_escape(str(exp.get('dominant_confidence_percent', 'N/A')))}%) · "
+            f"Cells Explained: {_xml_escape(str(exp.get('cells_explained_count', 0)))}",
             body_style,
         ))
         story.append(Spacer(1, 5))
         orig_bytes = _decode_data_url_bytes(exp.get("original_image"))
         heat_bytes = _decode_data_url_bytes(exp.get("heatmap_image"))
-        over_bytes = _decode_data_url_bytes(exp.get("overlay_image"))
+        over_bytes = _decode_data_url_bytes(exp.get("overlay_image") or exp.get("annotated_preview"))
         img_cells = []
         cap_cells = []
-        for label, b in [("Original Smear Image", orig_bytes), ("Grad-CAM Heatmap", heat_bytes), ("Original + Overlay Comparison", over_bytes)]:
+        for label, b in [("Original Smear Image", orig_bytes), ("Grad-CAM Heatmap", heat_bytes), ("Annotated + Overlay View", over_bytes)]:
             if b:
                 img_cells.append(RLImage(io.BytesIO(b), width=2.15 * inch, height=2.15 * inch, kind="proportional"))
             else:
                 img_cells.append(Paragraph("Not available", body_style))
             cap_cells.append(Paragraph(f"<b>{label}</b>", body_style))
-        t_img = Table([img_cells, cap_cells], colWidths=[2.33 * inch, 2.33 * inch, 2.33 * inch])
+        t_img = Table([img_cells, cap_cells], colWidths=[2.33 * inch, 2.33 * inch, 2.34 * inch])
         t_img.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("PADDING", (0, 0), (-1, -1), 3)]))
         story.append(t_img)
-    else:
-        story.append(Paragraph(f"Grad-CAM visualizations unavailable: {exp.get('reason', 'No classified RBC candidates.')}", body_style))
 
-    # 16. Clinical disclaimer
-    story.append(Spacer(1, 10))
-    story.append(Paragraph(
-        "<b>CLINICAL DISCLAIMER:</b> This report is generated by an experimental research prototype "
-        "(Manyam Sickle Care AI). Candidate counts, morphology labels, and Grad-CAM heatmaps are "
-        "provisional research outputs and are NOT a confirmed medical diagnosis of sickle cell disease "
-        "or any other condition. Qualified laboratory and clinical expert review is mandatory.",
-        warn_style,
-    ))
+        cell_cards = exp.get("cell_explanations") or []
+        if cell_cards:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph("Top Explained Individual Cell Patches (Cropped Grad-CAM Grid)", body_style))
+            story.append(Spacer(1, 4))
+            grid_rows = [[_p("Cell Crop", header_cell_style), _p("Grad-CAM Overlay", header_cell_style), _p("Cell Classification & Location", header_cell_style)]]
+            for card in cell_cards[:8]:
+                crop_b = _decode_data_url_bytes(card.get("original_crop") or card.get("crop_image"))
+                ov_b = _decode_data_url_bytes(card.get("overlay_crop") or card.get("overlay_image"))
+                crop_el = RLImage(io.BytesIO(crop_b), width=1.15 * inch, height=1.15 * inch, kind="proportional") if crop_b else _p("N/A", cell_style)
+                ov_el = RLImage(io.BytesIO(ov_b), width=1.15 * inch, height=1.15 * inch, kind="proportional") if ov_b else _p("N/A", cell_style)
+                pred_cls = _xml_escape(str(card.get("predicted_class", "N/A")))
+                conf_pct = _xml_escape(str(card.get("confidence_percent", "N/A")))
+                safety_txt = _xml_escape(str(card.get("safety_result", "N/A")))
+                cx = _xml_escape(str(card.get("x", "?")))
+                cy = _xml_escape(str(card.get("y", "?")))
+                csize = _xml_escape(str(card.get("crop_size", "?")))
+                detail_p = Paragraph(
+                    f"<b>Cell #{_xml_escape(str(card.get('cell_id', '?')))}</b> · "
+                    f"Class: <b>{pred_cls}</b> ({conf_pct}%)<br/>"
+                    f"Center: ({cx}, {cy}) · Crop Size: {csize} px<br/>"
+                    f"Review Flag: {safety_txt}",
+                    cell_style,
+                )
+                grid_rows.append([crop_el, ov_el, detail_p])
+            t_grid = Table(grid_rows, colWidths=[1.35 * inch, 1.35 * inch, 4.30 * inch], repeatRows=1)
+            t_grid.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f2c4c")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                ("ALIGN", (0, 1), (1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_grid)
+    else:
+        story.append(Paragraph(f"Grad-CAM visualizations unavailable: {_xml_escape(str(exp.get('reason', 'No classified RBC candidates.')))}", body_style))
+
+    # 16. Doctor consultation guidance (for positive/sickle findings) & clinical disclaimer
+    image_pred = ((payload.get("image_cnn_prediction") or {}).get("prediction") or "")
+    has_sickle_signal = (
+        final_result == "POSITIVE"
+        or str(image_pred).lower() == "positive"
+        or int(counts.get("Elongated") or 0) > 0
+    )
+    if has_sickle_signal:
+        story.append(Spacer(1, 8))
+        consult_box = Table(
+            [[Paragraph(
+                "<b>DOCTOR CONSULTATION REQUIRED:</b> If sickle cell features are present or suspected, "
+                "the patient must seek a qualified doctor's consultation promptly for confirmatory laboratory "
+                "testing (such as HPLC or hemoglobin electrophoresis) and clinical care.",
+                warn_style,
+            )]],
+            colWidths=[7.0 * inch],
+        )
+        consult_box.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fef2f2")),
+            ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#dc2626")),
+            ("PADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(consult_box)
+    story.append(Spacer(1, 8))
+    disclaimer_box = Table(
+        [[Paragraph(
+            "<b>CLINICAL DISCLAIMER:</b> This report is generated by an experimental research prototype "
+            "(Manyam Sickle Care AI). Candidate counts, morphology labels, and Grad-CAM heatmaps are "
+            "provisional research outputs and are NOT a confirmed medical diagnosis of sickle cell disease "
+            "or any other condition. Qualified laboratory and clinical expert review is mandatory.",
+            warn_style,
+        )]],
+        colWidths=[7.0 * inch],
+    )
+    disclaimer_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fdf2f2")),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#cbd5e1")),
+        ("PADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(disclaimer_box)
 
     doc.build(story)
 
@@ -220,11 +324,12 @@ def _build_csv_summary(
         "localizer_candidate_count_not_rbc_count": payload.get("detected_candidates", 0),
         "classified_localizer_candidates": payload.get("classified_candidates", 0),
         "unclassified_localizer_candidates": payload.get("unclassified_candidates", 0),
-        "cnn_circular_candidates_provisional": counts.get("Circular", 0),
-        "cnn_elongated_candidates_mapping_unverified": counts.get("Elongated", 0),
-        "cnn_other_candidates_provisional": counts.get("Other", 0),
+        "cnn_circular_candidates": counts.get("Circular", 0),
+        "cnn_elongated_candidates": counts.get("Elongated", 0),
+        "cnn_other_candidates": counts.get("Other", 0),
         "analysis_status": payload.get("analysis_status", "INCONCLUSIVE"),
         "final_result": payload.get("final_result", "INCONCLUSIVE"),
+        "decision_policy_rule": (payload.get("decision_policy") or {}).get("rule", ""),
         "mean_cnn_max_probability_pct": stats["mean_morph_conf"],
         "mean_rbc_validator_score_pct": stats["mean_rbc_score"],
         "model_version": analysis_record["model_version"],

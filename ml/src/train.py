@@ -49,7 +49,11 @@ def run(name, overrides=None, size=None, mode=None, fold=None):
     assert not set(tr.field) & set(va.field)
     xtr, xva = load_images(cfg, tr), load_images(cfg, va)
     size = cfg["preprocessing"]["image_size"]
-    model, backbone = build_model(t["architecture"], size, len(cfg["data"]["classes"]), t["dropout"], t["l2"])
+    use_keras_aug = bool(t.get("use_keras_augmentation") or t["architecture"] == "mobilenetv3large")
+    model, backbone = build_model(
+        t["architecture"], size, len(cfg["data"]["classes"]), t["dropout"], t["l2"],
+        use_augmentation=use_keras_aug,
+    )
     batches = Batches(xtr, tr.label.to_numpy(np.float32), sample_weights(tr), t["batch_size"], cfg["augmentation"], cfg["seed"])
     val = (xva, va.label.to_numpy(np.float32), sample_weights(va))
     log.info("%s | size %d | train %d val %d | GPU: %s", t, size, len(tr), len(va), tf.config.list_physical_devices("GPU"))

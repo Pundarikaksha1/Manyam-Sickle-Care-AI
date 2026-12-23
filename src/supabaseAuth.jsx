@@ -45,6 +45,7 @@ export function AuthProvider({ children }) {
     let token = '';
     try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* Storage may be unavailable. */ }
     if (!token) {
+      fetch(`${API_BASE}/api/v1/health`).catch(() => {});
       setLoading(false);
       return () => { active = false; };
     }
