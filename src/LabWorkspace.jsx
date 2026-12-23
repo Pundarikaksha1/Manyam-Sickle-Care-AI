@@ -391,26 +391,39 @@ function Analysis() {
       const base = API_BASE;
       let accessToken = token || await refreshBackendSession();
       if (!accessToken) throw new Error('Could not connect your login to the research API. Please sign in again and retry.');
-      const submitAnalysis = async (path, form) => {
-        let response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+      const submitAnalysis = async (path, formBuilder) => {
+        let response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
         if (response.status === 401) {
           accessToken = await refreshBackendSession();
-          if (accessToken) response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+          if (accessToken) response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
+        } else if (response.status === 502 || response.status === 503) {
+          await new Promise(resolve => setTimeout(resolve, 2500));
+          response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
         }
         return response;
       };
-      const form = new FormData();
+      const buildSingleForm = () => {
+        const f = new FormData();
+        f.append('file', previews[0].file, previews[0].file.name);
+        if (sample?.patientId) f.append('patient_id', sample.patientId);
+        if (sample?.sampleId) f.append('sample_id', sample.sampleId);
+        return f;
+      };
+      const buildBatchForm = () => {
+        const f = new FormData();
+        previews.forEach(item => f.append('files', item.file, item.file.name));
+        if (sample?.patientId) f.append('patient_id', sample.patientId);
+        if (sample?.sampleId) f.append('sample_id', sample.sampleId);
+        return f;
+      };
       let newResults = [];
       let batch = null;
       if (previews.length === 1) {
-        form.append('file', previews[0].file, previews[0].file.name);
-        if (sample?.patientId) form.append('patient_id', sample.patientId);
-        if (sample?.sampleId) form.append('sample_id', sample.sampleId);
-        const response = await submitAnalysis('/api/v1/analyze-smear', form);
+        const response = await submitAnalysis('/api/v1/analyze-smear', buildSingleForm);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
-          if (response.status === 503 || response.status === 0) throw new Error(result.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
+          if (response.status === 502 || response.status === 503 || response.status === 0) throw new Error(result.detail || 'The AI server is waking up or temporarily overloaded. Wait 20 seconds and retry.');
           throw new Error(result.detail || `Research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!hasIntegrityFields(result)) throw new Error('The backend returned an incomplete or invalid model result.');
@@ -419,14 +432,11 @@ function Analysis() {
         }
         newResults = [{ ...result, quality, demo: false }];
       } else {
-        previews.forEach(item => form.append('files', item.file, item.file.name));
-        if (sample?.patientId) form.append('patient_id', sample.patientId);
-        if (sample?.sampleId) form.append('sample_id', sample.sampleId);
-        const response = await submitAnalysis('/api/v1/analyze-smears', form);
+        const response = await submitAnalysis('/api/v1/analyze-smears', buildBatchForm);
         batch = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
-          if (response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The research AI backend is unavailable. Start the local backend and try again.');
+          if (response.status === 502 || response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The AI server is waking up or temporarily overloaded. Wait 20 seconds and retry.');
           throw new Error(batch.detail || `Batch research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!Array.isArray(batch.results) || batch.results.some(result => !hasIntegrityFields(result))) {
@@ -442,7 +452,11 @@ function Analysis() {
       setMessage(`Analysis completed for ${newResults.length} image${newResults.length === 1 ? '' : 's'}. Results are experimental and require expert review.${skippedMsg}`);
     } catch (error) {
       if (requestId !== analysisJob.current) return;
-      setMessage(error instanceof TypeError ? 'The research AI backend could not be reached. Start the local backend and try again.' : error.message);
+      const isLocal = typeof window !== 'undefined' && ['127.0.0.1', 'localhost'].includes(window.location.hostname);
+      const netMsg = isLocal
+        ? 'The research AI backend could not be reached. Start the local backend and try again.'
+        : 'The AI server connection dropped or timed out (Render Free Tier may be waking up or out of memory). Wait 20 seconds and retry.';
+      setMessage(error instanceof TypeError ? netMsg : error.message);
     } finally {
       if (requestId === analysisJob.current) setRunning(false);
     }

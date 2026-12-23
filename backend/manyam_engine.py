@@ -96,13 +96,16 @@ def detect_centers(heatmap, threshold, min_distance):
     return selected
 
 
+MAX_INFERENCE_DIM = int(os.environ.get("MANYAM_MAX_INFERENCE_DIM", "1280"))
+
+
 def extract_rbc_crops(pair):
 
     with Image.open(pair["image"]) as img:
-
-        original = np.array(
-            img.convert("RGB")
-        )
+        rgb_img = img.convert("RGB")
+        if max(rgb_img.size) > MAX_INFERENCE_DIM:
+            rgb_img.thumbnail((MAX_INFERENCE_DIM, MAX_INFERENCE_DIM), Image.Resampling.BILINEAR)
+        original = np.array(rgb_img)
 
     height, width = original.shape[:2]
 
@@ -902,6 +905,12 @@ def load_engine(package_directory):
 
     global LOADED_MODEL_VERSIONS
     global WHOLE_IMAGE_CLASSIFIER, WHOLE_IMAGE_CLASSIFIER_INFO
+
+    try:
+        tf.config.threading.set_intra_op_parallelism_threads(1)
+        tf.config.threading.set_inter_op_parallelism_threads(1)
+    except RuntimeError:
+        pass
 
     package = Path(package_directory).resolve()
 
