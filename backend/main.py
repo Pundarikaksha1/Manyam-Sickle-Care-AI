@@ -34,11 +34,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 def load_engine(package_directory):
-    import tensorflow as tf
     try:
-        tf.config.threading.set_intra_op_parallelism_threads(1)
-        tf.config.threading.set_inter_op_parallelism_threads(1)
-    except RuntimeError:
+        import tensorflow as tf
+        try:
+            tf.config.threading.set_intra_op_parallelism_threads(1)
+            tf.config.threading.set_inter_op_parallelism_threads(1)
+        except RuntimeError:
+            pass
+    except ImportError:
         pass
     from manyam_engine import load_engine as _load_engine
     return _load_engine(package_directory)
@@ -252,7 +255,7 @@ def health():
         "status": "healthy" if ready else "warming_up",
         "models_ready": ready,
         "models_loaded": len(models),
-        "backend": "Keras",
+        "backend": "LiteRT / TFLite" if any(hasattr(v, "interpreter") for v in models.values()) or (BASE_DIR / "ai_package" / "models_tflite" / "tflite_manifest.json").is_file() else "Keras",
         "prediction_status": "INCONCLUSIVE",
         "research_only": True,
         "clinical_diagnosis": False

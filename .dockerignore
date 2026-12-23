@@ -17,6 +17,8 @@ backend/research_test_images/
 backend/test_reference/
 backend/models/baseline/*.keras
 backend/models/improved/*.keras
+backend/models/best_model/*.keras
+backend/ai_package/models/*.keras
 backend/models/reports/
 backend/ai_package/reports/
 **/__pycache__/

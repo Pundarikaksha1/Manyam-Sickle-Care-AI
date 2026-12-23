@@ -1,0 +1,20 @@
+{
+  "files": {
+    "rbc_localizer_v2.tflite": {
+      "sha256": "ac0590f1372c10b70298045f82896aaf9d197202543c2d54fc488ede9d1c5a9e",
+      "bytes": 4228892
+    },
+    "rbc_input_validator.tflite": {
+      "sha256": "6bb3e833bcc288de3f9fa8fced3d1771ff712a8a20428bafca947ae2a71feb06",
+      "bytes": 3906684
+    },
+    "rbc_morphology_classifier.tflite": {
+      "sha256": "82e0ac1a6bfa2feab77f650e96ade2a215e5181fa1c891ebd2ce5a9b85a0de2c",
+      "bytes": 12412808
+    },
+    "mobilenetv2_smear_classifier.tflite": {
+      "sha256": "e36f7a46719b36ff98aa456054ee459514de7488100915a872a84bf8875b2a62",
+      "bytes": 9224104
+    }
+  }
+}

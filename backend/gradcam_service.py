@@ -8,7 +8,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-import tensorflow as tf
 
 logger = logging.getLogger("manyam_gradcam")
 
@@ -26,8 +25,13 @@ def _encode_png_data_url(rgb_image: np.ndarray) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-def inspect_gradcam_layers(model: tf.keras.Model) -> dict[str, Any]:
+def inspect_gradcam_layers(model: Any) -> dict[str, Any]:
     """Dynamically locate the final 4D spatial layer and classification head."""
+    if hasattr(model, "layer_info"):
+        return dict(model.layer_info)
+
+    import tensorflow as tf
+
     spatial_idx = None
     for idx, layer in enumerate(model.layers):
         out_shape = getattr(getattr(layer, "output", None), "shape", None)
@@ -56,12 +60,49 @@ def inspect_gradcam_layers(model: tf.keras.Model) -> dict[str, Any]:
     }
 
 
+def _compute_crop_gradcam_numpy(
+    model: Any,
+    crop_rgb: np.ndarray,
+    class_index: int | None = None,
+) -> tuple[np.ndarray, int, float, np.ndarray]:
+    """Compute exact Grad-CAM heatmap in pure NumPy using dual-output TFLite + head weights."""
+    conv_out, probs, hw = model.predict_with_conv_and_head(crop_rgb)
+    if class_index is None:
+        class_index = int(np.argmax(probs))
+
+    g = conv_out.mean(axis=(0, 1))
+    h_bn = g * hw["bn_scale"] + hw["bn_offset"]
+    z1 = h_bn @ hw["w1"] + hw["b1"]
+
+    d_logits = -float(probs[class_index]) * probs
+    d_logits[class_index] += float(probs[class_index])
+    d_h1 = hw["w2"] @ d_logits
+    d_z1 = d_h1 * (z1 > 0.0)
+    d_hbn = hw["w1"] @ d_z1
+    d_g = d_hbn * hw["bn_scale"]
+    pooled_grads = d_g / float(conv_out.shape[0] * conv_out.shape[1])
+
+    heatmap = np.maximum(np.sum(conv_out * pooled_grads, axis=-1), 0.0)
+    max_val = float(np.max(heatmap))
+    if max_val > 1e-8:
+        heatmap = heatmap / max_val
+    else:
+        heatmap = np.zeros_like(heatmap, dtype=np.float32)
+
+    return heatmap.astype(np.float32), int(class_index), float(probs[class_index]), probs.astype(np.float32)
+
+
 def compute_crop_gradcam(
-    model: tf.keras.Model,
+    model: Any,
     crop_rgb: np.ndarray,
     class_index: int | None = None,
 ) -> tuple[np.ndarray, int, float, np.ndarray]:
     """Compute real Grad-CAM heatmap (normalized 0..1) for a 224x224 RGB crop."""
+    if hasattr(model, "predict_with_conv_and_head"):
+        return _compute_crop_gradcam_numpy(model, crop_rgb, class_index=class_index)
+
+    import tensorflow as tf
+
     info = inspect_gradcam_layers(model)
     spatial_idx = info["spatial_idx"]
 
@@ -132,13 +173,13 @@ def render_gradcam_visuals(
 
 
 def generate_smear_and_cell_explanations(
-    model: tf.keras.Model,
+    model: Any,
     original_rgb: np.ndarray,
     records_df,
     cell_crops: dict[int, np.ndarray],
     class_names: list[str],
-    max_cells_for_smear: int = 20,
-    max_cell_cards: int = 6,
+    max_cells_for_smear: int = 12,
+    max_cell_cards: int = 8,
 ) -> dict[str, Any]:
     """Generate full-smear composite Grad-CAM and per-RBC Grad-CAM explanations."""
     try:
@@ -180,7 +221,6 @@ def generate_smear_and_cell_explanations(
     smear_heatmap = np.zeros((ph, pw), dtype=np.float32)
     annotated_preview = preview_rgb.copy()
     cell_explanations = []
-    max_cell_cards = max(max_cell_cards, 12)
 
     selected_rows = classified.head(max_cells_for_smear).to_dict(orient="records")
     for row in selected_rows:

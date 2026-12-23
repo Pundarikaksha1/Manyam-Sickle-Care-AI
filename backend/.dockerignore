@@ -13,6 +13,8 @@ test_reference/
 ai_package/reports/
 models/baseline/*.keras
 models/improved/*.keras
+models/best_model/*.keras
+ai_package/models/*.keras
 models/reports/
 *.zip
 *.tar.gz
