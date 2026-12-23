@@ -43,11 +43,14 @@ CLASS_NAMES = [CLASS_INDEX_MAP[0], CLASS_INDEX_MAP[1], CLASS_INDEX_MAP[2]]
 
 MIN_VALIDATOR_SCORE = float(os.environ.get("MANYAM_MIN_VALIDATOR_SCORE", "0.30"))
 MIN_CONFIDENCE = float(os.environ.get("MANYAM_MIN_CONFIDENCE", "0.55"))
-ELONGATED_RATIO_THRESHOLD = float(os.environ.get("MANYAM_ELONGATED_RATIO_THRESHOLD", "0.05"))
-MIN_ELONGATED_COUNT = int(os.environ.get("MANYAM_MIN_ELONGATED_COUNT", "1"))
+ELONGATED_RATIO_THRESHOLD = float(os.environ.get("MANYAM_ELONGATED_RATIO_THRESHOLD", "0.10"))
+MIN_ELONGATED_COUNT = int(os.environ.get("MANYAM_MIN_ELONGATED_COUNT", "2"))
+WHOLE_IMAGE_STRONG_THRESHOLD = float(os.environ.get("MANYAM_WHOLE_IMAGE_STRONG_THRESHOLD", "0.25"))
 DECISION_POLICY_RULE = (
-    f"Positive if elongated count >= {MIN_ELONGATED_COUNT} or "
-    f"elongated ratio >= {ELONGATED_RATIO_THRESHOLD * 100:.0f}% among classified candidates"
+    f"Positive if whole-image CNN >= {WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%, "
+    "or whole-image CNN >= threshold with >= 1 elongated cell, "
+    f"or >= {MIN_ELONGATED_COUNT} non-overexposed elongated cells "
+    f"(>= {ELONGATED_RATIO_THRESHOLD * 100:.0f}% ratio) with whole-image score >= 5%; otherwise Negative."
 )
 SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 LOADED_MODEL_VERSIONS = {}
@@ -1266,19 +1269,56 @@ def analyze_image(image_path, include_explainability: bool = True):
     elongated_count = int(morphology_counts.get("Elongated", 0))
     circular_count = int(morphology_counts.get("Circular", 0))
     elongated_ratio = (elongated_count / classified) if classified > 0 else 0.0
+    clean_elongated_count = (
+        int(
+            (
+                (results["Morphology"] == "Elongated")
+                & ~results["Issues"].astype(str).str.contains("Overexposed Image", na=False)
+            ).sum()
+        )
+        if not results.empty
+        else 0
+    )
+    clean_elongated_ratio = (clean_elongated_count / classified) if classified > 0 else 0.0
 
-    if classified > 0:
-        if elongated_count >= MIN_ELONGATED_COUNT or elongated_ratio >= ELONGATED_RATIO_THRESHOLD:
+    whole_pred = image_cnn_prediction.get("prediction")
+    whole_prob = float(image_cnn_prediction.get("positive_probability", 0.0))
+    whole_thr = float(image_cnn_prediction.get("positive_threshold", 0.15))
+
+    strong_whole_positive = whole_prob >= WHOLE_IMAGE_STRONG_THRESHOLD
+    dual_model_positive = whole_prob >= whole_thr and elongated_count >= 1
+    strong_clean_cell_positive = (
+        classified > 0
+        and whole_prob >= 0.05
+        and clean_elongated_count >= MIN_ELONGATED_COUNT
+        and clean_elongated_ratio >= ELONGATED_RATIO_THRESHOLD
+    )
+
+    if classified > 0 or whole_pred in {"Positive", "Negative"}:
+        if strong_whole_positive or dual_model_positive or strong_clean_cell_positive:
             final_result = "POSITIVE"
-            screening_result = f"Positive ({elongated_count} Elongated / {classified} classified, {elongated_ratio * 100:.1f}%)"
+            if dual_model_positive:
+                screening_result = (
+                    f"Positive ({elongated_count} Elongated / {classified} classified; "
+                    f"Whole-image CNN {whole_prob * 100:.1f}%)"
+                )
+            elif strong_whole_positive:
+                screening_result = (
+                    f"Positive (Whole-image CNN {whole_prob * 100:.1f}% >= "
+                    f"{WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%)"
+                )
+            else:
+                screening_result = (
+                    f"Positive ({clean_elongated_count} clean Elongated / {classified} classified, "
+                    f"{clean_elongated_ratio * 100:.1f}%)"
+                )
         else:
             final_result = "NEGATIVE"
-            screening_result = f"Negative (0 Elongated / {classified} classified)"
-        policy_source = "cell_morphology"
-    elif image_cnn_prediction.get("prediction") in {"Positive", "Negative"}:
-        final_result = image_cnn_prediction["prediction"].upper()
-        screening_result = f"{image_cnn_prediction['prediction']} (Whole-image CNN classification)"
-        policy_source = "whole_image_cnn_fallback"
+            screening_result = (
+                f"Negative (Whole-image CNN {whole_prob * 100:.1f}%; "
+                f"{elongated_count} Elongated / {classified} classified)"
+            )
+        policy_source = "hybrid_cnn_policy" if classified > 0 else "whole_image_cnn_fallback"
     else:
         final_result = "INCONCLUSIVE"
         screening_result = "Inconclusive - no classified RBC candidates"

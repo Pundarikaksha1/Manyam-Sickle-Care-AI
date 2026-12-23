@@ -238,7 +238,7 @@ function AnalysisSummary({ analysis, sample }) {
     : (imageResult || (finalResult === 'INCONCLUSIVE' ? 'Inconclusive' : (analysis.screening_result || finalResult)));
   const screenLabel = hasFinal ? 'Screening Result' : (imageResult ? 'Whole-image CNN result' : 'Analysis result');
   const resultTone = /^positive/i.test(screenText) ? 'positive' : /^negative/i.test(screenText) ? 'negative' : 'other';
-  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && resultTone === 'positive') || (counts.Elongated ?? 0) > 0;
+  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && (resultTone === 'positive' || (counts.Elongated ?? 0) > 0));
   const showWholeImageScore = Boolean(analysis.image_cnn_prediction) && (!hasFinal || decisionSource === 'whole_image_cnn_fallback');
   return <>
     <Status tone="ready">{tr('Experimental research model output')}</Status>

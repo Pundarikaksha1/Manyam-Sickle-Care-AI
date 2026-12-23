@@ -142,11 +142,11 @@ class TestPredictionIntegrityContract(unittest.TestCase):
                 "detected_candidates": 100,
                 "classified_candidates": 80,
                 "unclassified_candidates": 20,
-                "morphology_counts": {"Circular": 30, "Elongated": 0, "Other": 50},
+                "morphology_counts": {"Circular": 30, "Elongated": 5, "Other": 45},
                 "decision_policy": {
                     "status": "ACTIVE",
-                    "source": "cell_morphology",
-                    "rule": "Positive if elongated count >= 1 or elongated ratio >= 5% among classified candidates; otherwise Negative.",
+                    "source": "hybrid_cnn_policy",
+                    "rule": "Positive if whole-image CNN >= 25%, or whole-image CNN >= threshold with >= 1 elongated cell, or >= 2 non-overexposed elongated cells (>= 10% ratio) with whole-image score >= 5%; otherwise Negative.",
                 },
                 "image_cnn_prediction": {
                     "prediction": "Positive",
