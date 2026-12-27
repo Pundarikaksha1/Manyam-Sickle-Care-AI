@@ -244,12 +244,7 @@ def health():
     if error:
         raise HTTPException(
             status_code=503,
-            detail={
-                "message": "AI engine unavailable",
-                "reason": error,
-                "models_ready": False,
-                "research_only": True,
-            },
+            detail=f"AI engine unavailable: {error}",
         )
 
     ready = getattr(app.state, "models_ready", False)
