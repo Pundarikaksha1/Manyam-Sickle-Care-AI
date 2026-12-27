@@ -1006,6 +1006,27 @@ class _TFLiteGradCAMClassifier(_TFLiteModel):
         return conv_out, probs, self._head_weights
 
 
+def _validate_model_contracts(models):
+    """Fail startup when a loaded model does not match the documented tensor contract."""
+    expected = {
+        "localizer": ((None, 240, 320, 3), (None, 240, 320, 1)),
+        "validator": ((None, 224, 224, 3), (None, 1)),
+        "classifier": ((None, 224, 224, 3), (None, 3)),
+    }
+    for role, (expected_input, expected_output) in expected.items():
+        model = models.get(role)
+        if model is None:
+            raise RuntimeError(f"Required AI model is missing: {role}")
+        actual_input = tuple(model.input_shape)
+        actual_output = tuple(model.output_shape)
+        if actual_input != expected_input or actual_output != expected_output:
+            raise RuntimeError(
+                f"Model contract mismatch for {role}: "
+                f"expected input/output {expected_input}/{expected_output}, "
+                f"received {actual_input}/{actual_output}"
+            )
+
+
 def load_engine(package_directory):
 
     global LOADED_MODEL_VERSIONS
@@ -1051,6 +1072,8 @@ def load_engine(package_directory):
             else:
                 loaded_models[role] = _TFLiteModel(path)
             loaded_versions[role] = {"artifact": filename, "sha256": digest}
+
+        _validate_model_contracts(loaded_models)
 
         for alias, role in MODEL_ALIASES.items():
             globals()[alias] = loaded_models[role]
@@ -1109,6 +1132,8 @@ def load_engine(package_directory):
             raise RuntimeError(f"Model integrity failure: {filename}")
         loaded_models[role] = tf.keras.models.load_model(str(path), compile=False)
         loaded_versions[role] = {"artifact": filename, "sha256": digest}
+
+    _validate_model_contracts(loaded_models)
 
     for alias, role in MODEL_ALIASES.items():
         globals()[alias] = loaded_models[role]
@@ -1409,9 +1434,10 @@ def analyze_image(image_path, include_explainability: bool = True):
             )
         ),
 
-        "classifier_mapping_verified": True,
+        # The package manifest explicitly says both items still require independent verification.
+        "classifier_mapping_verified": False,
 
-        "training_preprocessing_verified": True,
+        "training_preprocessing_verified": False,
 
         "clinical_diagnosis": False,
 
