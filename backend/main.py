@@ -240,25 +240,38 @@ def root():
 
 @app.get("/api/v1/health")
 def health():
-
     error = getattr(app.state, "models_error", None)
     if error:
         raise HTTPException(
             status_code=503,
-            detail=f"AI engine unavailable: {error}"
+            detail={
+                "message": "AI engine unavailable",
+                "reason": error,
+                "models_ready": False,
+                "research_only": True,
+            },
         )
 
     ready = getattr(app.state, "models_ready", False)
     models = getattr(app.state, "models", {}) or {}
+    required_roles = ("localizer", "validator", "classifier", "whole_image_classifier")
+    loaded_roles = sorted(role for role in required_roles if role in models)
+    missing_roles = sorted(set(required_roles) - set(loaded_roles))
+    manifest_path = PACKAGE_DIR / "manifest.json"
+    manifest_present = manifest_path.is_file()
 
     return {
-        "status": "healthy" if ready else "warming_up",
-        "models_ready": ready,
+        "status": "healthy" if ready and not missing_roles else ("warming_up" if not ready else "degraded"),
+        "models_ready": bool(ready and not missing_roles),
         "models_loaded": len(models),
-        "backend": "LiteRT / TFLite" if any(hasattr(v, "interpreter") for v in models.values()) or (BASE_DIR / "ai_package" / "models_tflite" / "tflite_manifest.json").is_file() else "Keras",
+        "required_models_loaded": loaded_roles,
+        "missing_required_models": missing_roles,
+        "model_manifest_present": manifest_present,
+        "package_directory": str(PACKAGE_DIR),
+        "backend": "LiteRT / TFLite" if any(hasattr(v, "interpreter") for v in models.values()) else "Keras",
         "prediction_status": "INCONCLUSIVE",
         "research_only": True,
-        "clinical_diagnosis": False
+        "clinical_diagnosis": False,
     }
 
 
