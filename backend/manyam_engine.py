@@ -1319,35 +1319,20 @@ def analyze_image(image_path, include_explainability: bool = True):
         and clean_elongated_ratio >= ELONGATED_RATIO_THRESHOLD
     )
 
-    if classified > 0 or whole_pred in {"Positive", "Negative"}:
-        if strong_whole_positive or dual_model_positive or strong_clean_cell_positive:
-            final_result = "POSITIVE"
-            if dual_model_positive:
-                screening_result = (
-                    f"Positive ({elongated_count} Elongated / {classified} classified; "
-                    f"Whole-image CNN {whole_prob * 100:.1f}%)"
-                )
-            elif strong_whole_positive:
-                screening_result = (
-                    f"Positive (Whole-image CNN {whole_prob * 100:.1f}% >= "
-                    f"{WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%)"
-                )
-            else:
-                screening_result = (
-                    f"Positive ({clean_elongated_count} clean Elongated / {classified} classified, "
-                    f"{clean_elongated_ratio * 100:.1f}%)"
-                )
-        else:
-            final_result = "NEGATIVE"
-            screening_result = (
-                f"Negative (Whole-image CNN {whole_prob * 100:.1f}%; "
-                f"{elongated_count} Elongated / {classified} classified)"
-            )
-        policy_source = "hybrid_cnn_policy" if classified > 0 else "whole_image_cnn_fallback"
-    else:
-        final_result = "INCONCLUSIVE"
-        screening_result = "Inconclusive - no classified RBC candidates"
-        policy_source = "unavailable"
+    # These models and class mappings are explicitly marked unvalidated in the
+    # package manifest. Preserve model evidence for research review, but never
+    # turn it into a patient-facing positive/negative disease classification.
+    provisional_prediction = (
+        "POSITIVE" if (strong_whole_positive or dual_model_positive or strong_clean_cell_positive)
+        else "NEGATIVE" if classified > 0 or whole_pred in {"Positive", "Negative"}
+        else "INCONCLUSIVE"
+    )
+    final_result = "INCONCLUSIVE"
+    screening_result = (
+        "Research-only model output; clinical screening classification is disabled "
+        "until class mapping, preprocessing and independent validation are verified."
+    )
+    policy_source = "research_only_unvalidated"
 
     return {
 
@@ -1375,8 +1360,10 @@ def analyze_image(image_path, include_explainability: bool = True):
 
         "warnings": decision_warnings,
 
+        "research_provisional_prediction": provisional_prediction,
+
         "decision_policy": {
-            "status": "ACTIVE",
+            "status": "EXPERIMENTAL_NOT_VALIDATED",
             "source": policy_source,
             "rule": DECISION_POLICY_RULE,
             "min_elongated_count": MIN_ELONGATED_COUNT,
@@ -1389,21 +1376,22 @@ def analyze_image(image_path, include_explainability: bool = True):
             "image_level_threshold": image_cnn_threshold,
         },
 
-        "normal_rbc_count": circular_count if classified else None,
+        # Do not expose unvalidated morphology estimates as clinical RBC counts.
+        "normal_rbc_count": None,
 
-        "sickle_rbc_count": elongated_count if classified else None,
+        "sickle_rbc_count": None,
 
         "total_detected_cells": total,
 
-        "total_rbc_count": classified if classified else None,
+        "total_rbc_count": None,
 
-        "normal_rbc_percentage": round(circular_count / classified * 100, 2) if classified else None,
+        "normal_rbc_percentage": None,
 
-        "sickle_rbc_percentage": round(elongated_count / classified * 100, 2) if classified else None,
+        "sickle_rbc_percentage": None,
 
         "screening_result": screening_result,
 
-        "sickle_percentage": round(elongated_count / classified * 100, 2) if classified else None,
+        "sickle_percentage": None,
 
         "image": path.name,
 
