@@ -24,7 +24,7 @@ import pandas as pd
 
 CLASSIFIER_SIZE = 224
 CROP_SIZE = 48
-config = {'model_version': 'V2', 'model_path': '/content/drive/MyDrive/Manyam_Sickle_Care_AI/training_results/20261215_054112/localization_v2_experimental/mobilenetv3_rbc_localizer_v2_best.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
+config = {'model_version': 'V2', 'model_path': 'models/rbc_localizer_v2.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
 DEFAULT_CROP_SIZE = 48
 MAX_CROP_SIZE = 80
 MIN_CROP_SIZE = 40
