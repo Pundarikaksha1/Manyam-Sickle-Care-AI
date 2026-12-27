@@ -394,14 +394,44 @@ function Analysis() {
       const base = API_BASE;
       let accessToken = token || await refreshBackendSession();
       if (!accessToken) throw new Error('Could not connect your login to the research API. Please sign in again and retry.');
+      const waitForAiReady = async () => {
+        const deadline = Date.now() + 150000;
+        let lastError = 'The AI model is still starting.';
+        while (Date.now() < deadline) {
+          let healthResponse;
+          try {
+            healthResponse = await fetch(`${base}/api/v1/health`, { cache: 'no-store' });
+          } catch {
+            lastError = 'The AI backend is not reachable yet.';
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            continue;
+          }
+
+          const health = await healthResponse.json().catch(() => ({}));
+          if (healthResponse.ok && health.status === 'healthy' && health.models_ready === true) return;
+
+          if (healthResponse.status === 503 && String(health.detail || '').toLowerCase().includes('ai engine unavailable')) {
+            throw new Error(`The backend started, but model loading failed: ${health.detail}. Check the backend terminal logs and model files.`);
+          }
+
+          if (!healthResponse.ok && ![502, 503].includes(healthResponse.status)) {
+            throw new Error(health.detail || `AI health check failed (HTTP ${healthResponse.status}).`);
+          }
+
+          lastError = health.detail || 'The AI model is warming up.';
+          await new Promise(resolve => setTimeout(resolve, 2500));
+        }
+        throw new Error(`${lastError} Wait for the backend to finish loading, then retry. Check /api/v1/health and the backend terminal if this continues.`);
+      };
+
       const submitAnalysis = async (path, formBuilder) => {
+        setMessage('Connecting to the AI backend and checking model readiness…');
+        await waitForAiReady();
+
         let response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
         if (response.status === 401) {
           accessToken = await refreshBackendSession();
           if (accessToken) response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
-        } else if (response.status === 502 || response.status === 503) {
-          await new Promise(resolve => setTimeout(resolve, 2500));
-          response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
         }
         return response;
       };
