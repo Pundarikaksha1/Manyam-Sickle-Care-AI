@@ -24,7 +24,7 @@ import pandas as pd
 
 CLASSIFIER_SIZE = 224
 CROP_SIZE = 48
-config = {'model_version': 'V2', 'model_path': '/content/drive/MyDrive/Manyam_Sickle_Care_AI/training_results/20261215_054112/localization_v2_experimental/mobilenetv3_rbc_localizer_v2_best.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
+config = {'model_version': 'V2', 'model_path': 'models/rbc_localizer_v2.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
 DEFAULT_CROP_SIZE = 48
 MAX_CROP_SIZE = 80
 MIN_CROP_SIZE = 40
@@ -1006,6 +1006,27 @@ class _TFLiteGradCAMClassifier(_TFLiteModel):
         return conv_out, probs, self._head_weights
 
 
+def _validate_model_contracts(models):
+    """Fail startup when a loaded model does not match the documented tensor contract."""
+    expected = {
+        "localizer": ((None, 240, 320, 3), (None, 240, 320, 1)),
+        "validator": ((None, 224, 224, 3), (None, 1)),
+        "classifier": ((None, 224, 224, 3), (None, 3)),
+    }
+    for role, (expected_input, expected_output) in expected.items():
+        model = models.get(role)
+        if model is None:
+            raise RuntimeError(f"Required AI model is missing: {role}")
+        actual_input = tuple(model.input_shape)
+        actual_output = tuple(model.output_shape)
+        if actual_input != expected_input or actual_output != expected_output:
+            raise RuntimeError(
+                f"Model contract mismatch for {role}: "
+                f"expected input/output {expected_input}/{expected_output}, "
+                f"received {actual_input}/{actual_output}"
+            )
+
+
 def load_engine(package_directory):
 
     global LOADED_MODEL_VERSIONS
@@ -1051,6 +1072,8 @@ def load_engine(package_directory):
             else:
                 loaded_models[role] = _TFLiteModel(path)
             loaded_versions[role] = {"artifact": filename, "sha256": digest}
+
+        _validate_model_contracts(loaded_models)
 
         for alias, role in MODEL_ALIASES.items():
             globals()[alias] = loaded_models[role]
@@ -1109,6 +1132,8 @@ def load_engine(package_directory):
             raise RuntimeError(f"Model integrity failure: {filename}")
         loaded_models[role] = tf.keras.models.load_model(str(path), compile=False)
         loaded_versions[role] = {"artifact": filename, "sha256": digest}
+
+    _validate_model_contracts(loaded_models)
 
     for alias, role in MODEL_ALIASES.items():
         globals()[alias] = loaded_models[role]
@@ -1294,35 +1319,20 @@ def analyze_image(image_path, include_explainability: bool = True):
         and clean_elongated_ratio >= ELONGATED_RATIO_THRESHOLD
     )
 
-    if classified > 0 or whole_pred in {"Positive", "Negative"}:
-        if strong_whole_positive or dual_model_positive or strong_clean_cell_positive:
-            final_result = "POSITIVE"
-            if dual_model_positive:
-                screening_result = (
-                    f"Positive ({elongated_count} Elongated / {classified} classified; "
-                    f"Whole-image CNN {whole_prob * 100:.1f}%)"
-                )
-            elif strong_whole_positive:
-                screening_result = (
-                    f"Positive (Whole-image CNN {whole_prob * 100:.1f}% >= "
-                    f"{WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%)"
-                )
-            else:
-                screening_result = (
-                    f"Positive ({clean_elongated_count} clean Elongated / {classified} classified, "
-                    f"{clean_elongated_ratio * 100:.1f}%)"
-                )
-        else:
-            final_result = "NEGATIVE"
-            screening_result = (
-                f"Negative (Whole-image CNN {whole_prob * 100:.1f}%; "
-                f"{elongated_count} Elongated / {classified} classified)"
-            )
-        policy_source = "hybrid_cnn_policy" if classified > 0 else "whole_image_cnn_fallback"
-    else:
-        final_result = "INCONCLUSIVE"
-        screening_result = "Inconclusive - no classified RBC candidates"
-        policy_source = "unavailable"
+    # These models and class mappings are explicitly marked unvalidated in the
+    # package manifest. Preserve model evidence for research review, but never
+    # turn it into a patient-facing positive/negative disease classification.
+    provisional_prediction = (
+        "POSITIVE" if (strong_whole_positive or dual_model_positive or strong_clean_cell_positive)
+        else "NEGATIVE" if classified > 0 or whole_pred in {"Positive", "Negative"}
+        else "INCONCLUSIVE"
+    )
+    final_result = "INCONCLUSIVE"
+    screening_result = (
+        "Research-only model output; clinical screening classification is disabled "
+        "until class mapping, preprocessing and independent validation are verified."
+    )
+    policy_source = "research_only_unvalidated"
 
     return {
 
@@ -1350,8 +1360,10 @@ def analyze_image(image_path, include_explainability: bool = True):
 
         "warnings": decision_warnings,
 
+        "research_provisional_prediction": provisional_prediction,
+
         "decision_policy": {
-            "status": "ACTIVE",
+            "status": "EXPERIMENTAL_NOT_VALIDATED",
             "source": policy_source,
             "rule": DECISION_POLICY_RULE,
             "min_elongated_count": MIN_ELONGATED_COUNT,
@@ -1364,21 +1376,22 @@ def analyze_image(image_path, include_explainability: bool = True):
             "image_level_threshold": image_cnn_threshold,
         },
 
-        "normal_rbc_count": circular_count if classified else None,
+        # Do not expose unvalidated morphology estimates as clinical RBC counts.
+        "normal_rbc_count": None,
 
-        "sickle_rbc_count": elongated_count if classified else None,
+        "sickle_rbc_count": None,
 
         "total_detected_cells": total,
 
-        "total_rbc_count": classified if classified else None,
+        "total_rbc_count": None,
 
-        "normal_rbc_percentage": round(circular_count / classified * 100, 2) if classified else None,
+        "normal_rbc_percentage": None,
 
-        "sickle_rbc_percentage": round(elongated_count / classified * 100, 2) if classified else None,
+        "sickle_rbc_percentage": None,
 
         "screening_result": screening_result,
 
-        "sickle_percentage": round(elongated_count / classified * 100, 2) if classified else None,
+        "sickle_percentage": None,
 
         "image": path.name,
 
@@ -1409,9 +1422,10 @@ def analyze_image(image_path, include_explainability: bool = True):
             )
         ),
 
-        "classifier_mapping_verified": True,
+        # The package manifest explicitly says both items still require independent verification.
+        "classifier_mapping_verified": False,
 
-        "training_preprocessing_verified": True,
+        "training_preprocessing_verified": False,
 
         "clinical_diagnosis": False,
 
