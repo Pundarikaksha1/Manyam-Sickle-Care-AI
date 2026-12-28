@@ -39,9 +39,9 @@ function reportStatus(sample) {
 }
 function Status({ children, tone = 'neutral' }) { return <span className={`lab-status ${tone}`}>{children}</span>; }
 function displayMorphologyLabel(cls) {
-  if (cls === 'Circular') return 'Normal (Circular)';
-  if (cls === 'Elongated') return 'Sickle Shape (Elongated)';
-  if (cls === 'Other') return 'Abnormal (Other)';
+  if (cls === 'Circular') return 'Circular (provisional)';
+  if (cls === 'Elongated') return 'Elongated (provisional)';
+  if (cls === 'Other') return 'Other (provisional)';
   return cls || 'Not Classified';
 }
 function CandidateResultImage({ analysis }) {
@@ -238,7 +238,11 @@ function AnalysisSummary({ analysis, sample }) {
   const screenLabel = hasFinal ? 'Screening Result' : (imageResult ? 'Whole-image CNN result' : 'Analysis result');
   const resultTone = /^positive/i.test(screenText) ? 'positive' : /^negative/i.test(screenText) ? 'negative' : 'other';
   const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && (resultTone === 'positive' || (counts.Elongated ?? 0) > 0));
-  const showWholeImageScore = Boolean(analysis.image_cnn_prediction) && (!hasFinal || decisionSource === 'whole_image_cnn_fallback');
+  const showWholeImageScore = Boolean(analysis.image_cnn_prediction);
+  const wholeProb = analysis.image_cnn_prediction?.positive_probability;
+  const wholeThr = analysis.image_cnn_prediction?.positive_threshold;
+  const isBorderlinePositive = finalResult === 'POSITIVE' && Number.isFinite(wholeProb) && wholeProb < 0.25;
+  const hasNegativeCellMismatch = finalResult === 'NEGATIVE' && (counts.Elongated ?? 0) > 0;
   return <>
     <Status tone="ready">{tr('Experimental research model output')}</Status>
     <div className={`lab-result-box ${resultTone}`} role="status">
@@ -250,10 +254,18 @@ function AnalysisSummary({ analysis, sample }) {
         {tr('Doctor consultation required: If sickle cell features are detected or suspected, the patient must seek a qualified doctor’s consultation promptly for confirmatory testing (such as Hb electrophoresis / HPLC) and medical care.')}
       </div>
     )}
+    {(isBorderlinePositive || hasNegativeCellMismatch) && (
+      <div className="lab-warning" role="note" style={{ marginTop: 0 }}>
+        {isBorderlinePositive
+          ? tr('Borderline whole-image CNN score (between 15% and 25%). Manual smear review is strongly recommended before follow-up.')
+          : tr('Note: The whole-image CNN scored this smear Negative (below the 15% threshold). Per-cell morphology predictions are unverified provisional flags and can trigger false elongated crops on normal smears.')}
+      </div>
+    )}
     {showWholeImageScore && <div className="lab-quality">
       <p className="lab-muted" style={{ marginBottom: 0 }}>
-        {tr('Whole-image CNN fallback score')}: {(analysis.image_cnn_prediction.positive_probability * 100).toFixed(1)}% · {tr('Positive threshold')}: {(analysis.image_cnn_prediction.positive_threshold * 100).toFixed(0)}%
-        {' · '}{tr('CNN research output only; not a confirmed diagnosis.')} {tr(analysis.image_cnn_prediction.warning || '')}
+        {tr('Whole-image CNN score')}: {(wholeProb * 100).toFixed(1)}% ({tr(imageResult || 'Unavailable')}) · {tr('Calibrated positive threshold')}: {(wholeThr * 100).toFixed(0)}%
+        {decisionSource === 'whole_image_cnn_fallback' ? ` · ${tr('Fallback mode (no classified RBC crops)')}` : ''}
+        {' · '}{tr('CNN research output only; not a confirmed diagnosis.')}
       </p>
     </div>}
     <p className="lab-muted">{tr(analysis.warning || 'Experimental predictions. Candidate counts and morphology labels are not verified. Expert review is required.')}</p>

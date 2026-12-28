@@ -51,10 +51,10 @@ MIN_VALIDATOR_SCORE = float(os.environ.get("MANYAM_MIN_VALIDATOR_SCORE", "0.30")
 MIN_CONFIDENCE = float(os.environ.get("MANYAM_MIN_CONFIDENCE", "0.55"))
 ELONGATED_RATIO_THRESHOLD = float(os.environ.get("MANYAM_ELONGATED_RATIO_THRESHOLD", "0.10"))
 MIN_ELONGATED_COUNT = int(os.environ.get("MANYAM_MIN_ELONGATED_COUNT", "2"))
-WHOLE_IMAGE_STRONG_THRESHOLD = float(os.environ.get("MANYAM_WHOLE_IMAGE_STRONG_THRESHOLD", "0.25"))
+_WHOLE_IMAGE_STRONG_OVERRIDE = os.environ.get("MANYAM_WHOLE_IMAGE_STRONG_THRESHOLD")
+WHOLE_IMAGE_STRONG_THRESHOLD = float(_WHOLE_IMAGE_STRONG_OVERRIDE) if _WHOLE_IMAGE_STRONG_OVERRIDE else 0.15
 DECISION_POLICY_RULE = (
-    f"Positive if whole-image CNN >= {WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%, "
-    "or whole-image CNN >= threshold with >= 1 elongated cell, "
+    "Positive if whole-image CNN >= calibrated threshold (default 15%), "
     f"or >= {MIN_ELONGATED_COUNT} non-overexposed elongated cells "
     f"(>= {ELONGATED_RATIO_THRESHOLD * 100:.0f}% ratio) with whole-image score >= 5%; otherwise Negative."
 )
@@ -1534,8 +1534,9 @@ def analyze_image(image_path, include_explainability: bool = True):
     whole_pred = image_cnn_prediction.get("prediction")
     whole_prob = float(image_cnn_prediction.get("positive_probability", 0.0))
     whole_thr = float(image_cnn_prediction.get("positive_threshold", 0.15))
+    effective_strong_thr = float(_WHOLE_IMAGE_STRONG_OVERRIDE) if _WHOLE_IMAGE_STRONG_OVERRIDE else whole_thr
 
-    strong_whole_positive = whole_prob >= WHOLE_IMAGE_STRONG_THRESHOLD
+    strong_whole_positive = whole_prob >= effective_strong_thr
     dual_model_positive = whole_prob >= whole_thr and elongated_count >= 1
     strong_clean_cell_positive = (
         classified > 0
@@ -1549,25 +1550,33 @@ def analyze_image(image_path, include_explainability: bool = True):
             final_result = "POSITIVE"
             if dual_model_positive:
                 screening_result = (
-                    f"Positive ({elongated_count} Elongated / {classified} classified; "
-                    f"Whole-image CNN {whole_prob * 100:.1f}%)"
+                    f"Positive (Whole-image CNN {whole_prob * 100:.1f}% >= {whole_thr * 100:.0f}%; "
+                    f"{elongated_count} provisional Elongated / {classified} classified)"
                 )
             elif strong_whole_positive:
+                borderline_note = " — borderline score, manual review advised" if whole_prob < 0.25 else ""
                 screening_result = (
                     f"Positive (Whole-image CNN {whole_prob * 100:.1f}% >= "
-                    f"{WHOLE_IMAGE_STRONG_THRESHOLD * 100:.0f}%)"
+                    f"{effective_strong_thr * 100:.0f}%{borderline_note}; "
+                    f"{elongated_count} provisional Elongated / {classified} classified)"
                 )
             else:
                 screening_result = (
-                    f"Positive ({clean_elongated_count} clean Elongated / {classified} classified, "
-                    f"{clean_elongated_ratio * 100:.1f}%)"
+                    f"Positive ({clean_elongated_count} clean provisional Elongated / {classified} classified, "
+                    f"{clean_elongated_ratio * 100:.1f}%; Whole-image CNN {whole_prob * 100:.1f}%)"
                 )
         else:
             final_result = "NEGATIVE"
-            screening_result = (
-                f"Negative (Whole-image CNN {whole_prob * 100:.1f}%; "
-                f"{elongated_count} Elongated / {classified} classified)"
-            )
+            if elongated_count > 0:
+                screening_result = (
+                    f"Negative (Whole-image CNN {whole_prob * 100:.1f}% < {whole_thr * 100:.0f}% threshold; "
+                    f"{elongated_count} provisional Elongated crop(s) require visual review only)"
+                )
+            else:
+                screening_result = (
+                    f"Negative (Whole-image CNN {whole_prob * 100:.1f}% < {whole_thr * 100:.0f}% threshold; "
+                    f"0 provisional Elongated / {classified} classified)"
+                )
         policy_source = "hybrid_cnn_policy" if classified > 0 else "whole_image_cnn_fallback"
     else:
         final_result = "INCONCLUSIVE"
