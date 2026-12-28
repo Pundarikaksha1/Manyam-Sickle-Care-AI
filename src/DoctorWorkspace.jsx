@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, FileText, Search, ShieldCheck, Stethoscope, Users } from 'lucide-react';
 import { useApp } from './appContext';
 import { useAuth } from './auth';
-import { API_BASE } from './apiBase';
+import { fetchJsonWithTimeout, isAbortOrTimeoutError } from './apiBase';
 import { useI18n } from './i18n';
 import './doctor-workspace.css';
 
@@ -73,57 +73,212 @@ function Dashboard() {
   const patients = useAssignedPatients();
   const { reports, followUps } = useDoctor();
   const [aiAnalyses, setAiAnalyses] = useState([]);
+  const [aiLoadError, setAiLoadError] = useState('');
+  const [zoom, setZoom] = useState(100);
   const recent = [...reports].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  const activeReport = recent[0] || null;
+  const activePatient = activeReport ? patients.find(p => p.id === activeReport.patientId) : patients[0];
 
   useEffect(() => {
     if (!session?.token) return;
-    const base = API_BASE;
-    fetch(`${base}/api/v1/analyses`, { headers: { Authorization: `Bearer ${session.token}` } })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (d?.analyses) setAiAnalyses(d.analyses); })
-      .catch(() => {});
+    let active = true;
+    fetchJsonWithTimeout('/api/v1/analyses', { headers: { Authorization: `Bearer ${session.token}` } }, 12000)
+      .then(({ response, data }) => {
+        if (!active) return;
+        if (!response.ok) {
+          setAiLoadError(data?.detail || `Could not load AI screening queue (HTTP ${response.status}).`);
+          return;
+        }
+        setAiLoadError('');
+        if (Array.isArray(data?.analyses)) setAiAnalyses(data.analyses);
+      })
+      .catch(err => {
+        if (!active) return;
+        setAiLoadError(
+          isAbortOrTimeoutError(err)
+            ? 'AI screening queue timed out. Check backend status.'
+            : 'AI screening queue unavailable (backend disconnected).',
+        );
+      });
+    return () => { active = false; };
   }, [session?.token]);
 
   const urgentQueue = aiAnalyses
     .filter(a => a.review_status === 'Pending Expert Review' && (a.prediction_category === 'Positive' || a.prediction_category === 'Elongated Present' || (a.elongated_count || 0) >= 1 || /Positive|Borderline/i.test(a.screening_result || '')))
     .sort((a, b) => (b.elongated_count || 0) - (a.elongated_count || 0));
 
+  const pendingReportsCount = reports.filter(report => report.status !== 'Verified').length;
+  const verifiedReportsCount = reports.filter(report => report.status === 'Verified').length;
+  const uncertainCount = urgentQueue.length;
+  const confirmatoryCount = reports.filter(report => !isHaemoglobinTest(report) && report.status !== 'Verified').length;
+  const dueFollowUpsCount = followUps.filter(item => item.status === 'Due').length;
+
   const stats = [
-    [Users, patients.length, 'Assigned patients'],
-    [FileText, reports.filter(report => report.status !== 'Verified').length, 'Pending reports'],
-    [ClipboardCheck, reports.filter(report => report.status === 'Verified').length, 'Verified reports'],
-    [CalendarDays, followUps.filter(item => item.status === 'Due').length, 'Follow-ups due'],
+    [pendingReportsCount, 'Pending doctor reviews', 'primary'],
+    [aiAnalyses.filter(a => a.review_status === 'Pending Expert Review').length, 'AI results awaiting review', 'primary'],
+    [uncertainCount, 'Uncertain / urgent results', 'danger'],
+    [confirmatoryCount, 'Confirmatory tests pending', 'primary'],
+    [dueFollowUpsCount, 'Follow-ups pending', 'primary'],
+    [verifiedReportsCount, 'Completed reviews', 'success'],
   ];
-  return <div className="doctor-page"><Header eyebrow="DOCTOR WORKSPACE" title="Doctor dashboard" description="Review assigned sample patients, incoming reports and follow-ups." /><DemoNote />
+  return <div className="doctor-page">
+    <header className="doctor-heading">
+      <div>
+        <h1>{tr('Doctor dashboard')}</h1>
+        <p>{tr('Review assigned sample patients, incoming laboratory reports, and clinical follow-ups.')}</p>
+      </div>
+    </header>
+    <div className="doctor-clinical-notice" role="note">
+      <AlertTriangle size={17} aria-hidden="true" />
+      <span><strong>{tr('Clinical Decision Notice:')}</strong> {tr('AI output is not a final medical diagnosis. The reviewing doctor must make the clinical assessment and record confirmatory testing, referral, and follow-up steps per clinical guidelines.')}</span>
+    </div>
+    {aiLoadError && (
+      <div className="doctor-clinical-notice" role="alert" style={{ background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
+        <AlertTriangle size={17} aria-hidden="true" />
+        <span>{tr(aiLoadError)}</span>
+      </div>
+    )}
     {urgentQueue.length > 0 && (
-      <section className="doctor-card" aria-label={tr('Action required')} style={{ borderLeft: '5px solid #dc2626', background: '#fef2f2', marginBottom: '18px' }}>
+      <section className="doctor-card doctor-urgent-card" aria-label={tr('Action required')}>
         <div className="doctor-section-heading">
           <div>
-            <h2 style={{ color: '#991b1b', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <AlertTriangle size={20} aria-hidden="true" />
+            <h2 className="doctor-urgent-title">
+              <AlertTriangle size={18} aria-hidden="true" />
               {tr('Action Required: Urgent AI Screening Reviews')} ({urgentQueue.length})
             </h2>
-            <p style={{ color: '#7f1d1d' }}>{tr('Flagged blood smears awaiting Medical Officer verification, prioritized by sickle-shaped cell count.')}</p>
+            <p>{tr('Flagged blood smears awaiting Medical Officer verification, prioritized by sickle-shaped cell count.')}</p>
           </div>
-          <Link className="doctor-link" to="/history" style={{ color: '#991b1b', fontWeight: 700 }}>
+          <Link className="doctor-link" to="/history">
             {tr('Open Priority Queue')} <ArrowRight size={15} />
           </Link>
         </div>
         <div className="doctor-list">
           {urgentQueue.slice(0, 3).map(item => (
-            <Link className="doctor-list-row" key={item.analysis_id} to={`/history?id=${encodeURIComponent(item.analysis_id)}`} style={{ background: '#ffffff', border: '1px solid #fecaca' }}>
+            <Link className="doctor-list-row" key={item.analysis_id} to={`/history?id=${encodeURIComponent(item.analysis_id)}`}>
               <span>
-                <strong style={{ color: '#92400e' }}>{item.image_name} · {item.prediction_category || `${item.elongated_count || 0} ${tr('CNN elongated candidates (provisional)')}`}</strong>
-                <small>{tr('Patient ID')}: {item.patient_id || 'N/A'} · {tr('Sample')}: {item.sample_id || 'N/A'} · <code>{item.analysis_id.slice(0, 8)}</code></small>
+                <strong>{item.image_name} · {item.prediction_category || `${item.elongated_count || 0} ${tr('CNN elongated candidates (provisional)')}`}</strong>
+                <small>{tr('Patient ID')}: {item.patient_id || 'N/A'} · {tr('Sample')}: {item.sample_id || 'N/A'} · <code className="st-mono">{item.analysis_id.slice(0, 8)}</code></small>
               </span>
-              <span className="doctor-status caution">{tr('Urgent Review')}</span>
+              <span className="doctor-status danger">{tr('Urgent Review')}</span>
             </Link>
           ))}
         </div>
       </section>
     )}
-    <section className="doctor-stats" aria-label={tr('Doctor statistics')}>{stats.map(([Icon, count, label]) => <article className="doctor-stat" key={label}><span className="doctor-stat-icon"><Icon size={21} aria-hidden="true" /></span><strong>{count}</strong><span>{tr(label)}</span></article>)}</section>
-    <section className="doctor-card"><div className="doctor-section-heading"><div><h2>{tr('Recently received laboratory reports')}</h2><p>{tr('Illustrative laboratory handoffs; no live lab delivery is connected.')}</p></div><div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}><Link className="doctor-link" to="/history">{tr('AI Analysis History & Review')}</Link><Link className="doctor-link" to="/analytics">{tr('Research Analytics')}</Link><Link className="doctor-link" to="/reports">{tr('View reports')}</Link></div></div><div className="doctor-list">{recent.map(report => <Link className="doctor-list-row" key={report.sampleId} to={`/reports?report=${encodeURIComponent(report.sampleId)}`}><span><strong>{report.sampleId}</strong><small>{tr('Patient ID')} {report.patientId} · {report.receivedAt}</small></span><Status value={report.status} /></Link>)}</div></section>
+    <section className="doctor-stats" aria-label={tr('Doctor statistics')}>
+      {stats.map(([count, label, tone]) => <article className="doctor-stat" key={label}>
+        <span className="doctor-stat-label">{tr(label)}</span>
+        <strong className={`st-num is-${count > 0 ? tone : 'primary'}`}>{count}</strong>
+      </article>)}
+    </section>
+
+    <div className="doctor-mobile-cta">
+      <Link className="st-btn-primary" to={activeReport ? `/reports?report=${encodeURIComponent(activeReport.sampleId)}` : '/reports'}>
+        {tr('Open Next Priority Review')}
+      </Link>
+    </div>
+
+    <section className="doctor-card doctor-desktop-section">
+      <div className="doctor-section-heading">
+        <div>
+          <h2>{tr('Pending Review Queue')}</h2>
+          <p>{tr('Select a case to inspect microscopy imagery, AI classification output, and record clinical assessment.')}</p>
+        </div>
+        <div className="doctor-head-links">
+          <span className="st-badge st-badge-neutral">{recent.length} {tr('priority cases')}</span>
+          <Link className="doctor-link" to="/history">{tr('AI History')}</Link>
+          <Link className="doctor-link" to="/analytics">{tr('Analytics')}</Link>
+          <Link className="doctor-link" to="/reports">{tr('View reports')}</Link>
+        </div>
+      </div>
+      <div className="doctor-table-wrap">
+        <table className="doctor-table" aria-label={tr('Pending review queue')}>
+          <thead>
+            <tr>
+              <th>{tr('Patient ID')}</th>
+              <th>{tr('Sample ID')}</th>
+              <th>{tr('Test / Source')}</th>
+              <th>{tr('AI Summary')}</th>
+              <th>{tr('Submitted')}</th>
+              <th>{tr('Priority')}</th>
+              <th>{tr('Action')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recent.map((report, i) => (
+              <tr key={report.sampleId} className="doctor-list-row">
+                <td className="st-mono">{report.patientId}</td>
+                <td className="st-mono"><strong>{report.sampleId}</strong></td>
+                <td>{tr(report.lab.test)}</td>
+                <td>{report.ai.potentiallyAbnormal} {tr('flagged (demo)')}</td>
+                <td className="st-num">{report.receivedAt}</td>
+                <td><span className={`st-badge ${i === 0 ? 'st-badge-danger' : 'st-badge-warning'}`}>{tr(i === 0 ? 'High' : 'Routine')}</span></td>
+                <td><Link className="doctor-action-btn" to={`/reports?report=${encodeURIComponent(report.sampleId)}`}>{tr('Review')}</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {activeReport && (
+      <div className="doctor-preview-grid doctor-desktop-section">
+        <section className="doctor-card">
+          <div className="doctor-viewer-head">
+            <div>
+              <h2>{tr('Microscopy Image Viewer')}</h2>
+              <p className="st-mono">{activeReport.sampleId} · {activeReport.patientId}</p>
+            </div>
+            <div className="doctor-zoom-controls">
+              <button type="button" aria-label={tr('Zoom out')} onClick={() => setZoom(z => Math.max(60, z - 20))}>−</button>
+              <span className="st-num">{zoom}%</span>
+              <button type="button" aria-label={tr('Zoom in')} onClick={() => setZoom(z => Math.min(200, z + 20))}>+</button>
+              <button type="button" onClick={() => setZoom(100)}>{tr('Reset')}</button>
+            </div>
+          </div>
+          <div className="doctor-preview-frame">
+            <img src="/stitch/smear-preview.png" alt={tr('Illustrative blood smear preview')} style={{ transform: `scale(${zoom / 100})` }} />
+          </div>
+          <div className="doctor-preview-meta">
+            <div><small>{tr('Source')}</small><strong>{tr(activeReport.lab.test)}</strong></div>
+            <div><small>{tr('Detected')}</small><strong className="st-num">{activeReport.ai.detected} {tr('cells (demo)')}</strong></div>
+            <div><small>{tr('Status')}</small><strong>{tr(activeReport.status)}</strong></div>
+          </div>
+        </section>
+
+        <section className="doctor-card">
+          <div className="doctor-section-heading">
+            <div>
+              <h2>{tr('Clinical Review & Assessment Summary')}</h2>
+              <p>{tr('Record clinical observations, confirmatory testing, referral, and follow-up.')}</p>
+            </div>
+          </div>
+          <div className="doctor-summary-box">
+            <div>
+              <small>{tr('Patient Screening Info')}</small>
+              <strong>{activePatient ? `${activePatient.name} (${activePatient.village})` : activeReport.patientId}</strong>
+              <span className="st-mono">{activeReport.patientId}</span>
+            </div>
+            <div>
+              <small>{tr('Sample & Lab Test')}</small>
+              <strong>{activeReport.sampleId}</strong>
+              <span>{tr(activeReport.lab.test)}</span>
+            </div>
+          </div>
+          <p className="doctor-muted">{activeReport.lab.values} — {tr(activeReport.lab.observations)}</p>
+          <div className="doctor-actions">
+            <Link className="st-btn-primary" to={`/clinical-assessment?patient=${encodeURIComponent(activeReport.patientId)}`}>
+              {tr('Open Clinical Assessment')}
+            </Link>
+            <Link className="st-btn-outline" to={`/reports?report=${encodeURIComponent(activeReport.sampleId)}`}>
+              {tr('Inspect Full Report')}
+            </Link>
+          </div>
+        </section>
+      </div>
+    )}
+
+    <DemoNote />
   </div>;
 }
 

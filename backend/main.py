@@ -26,23 +26,22 @@ from fastapi import (
     File,
     Form,
     Header,
-    HTTPException
+    HTTPException,
+    Request,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from manyam_engine import (
+    get_engine_status,
+    resolve_package_dir,
+    unload_engine,
+)
+
 def load_engine(package_directory):
-    try:
-        import tensorflow as tf
-        try:
-            tf.config.threading.set_intra_op_parallelism_threads(1)
-            tf.config.threading.set_inter_op_parallelism_threads(1)
-        except RuntimeError:
-            pass
-    except ImportError:
-        pass
     from manyam_engine import load_engine as _load_engine
     return _load_engine(package_directory)
 
@@ -86,69 +85,126 @@ from typing import List
 
 BASE_DIR = Path(__file__).resolve().parent
 
-PACKAGE_DIR = Path(
-    os.environ.get("MANYAM_PACKAGE_DIR")
-    or (BASE_DIR / "ai_package")
-).resolve()
+PACKAGE_DIR = resolve_package_dir(os.environ.get("MANYAM_PACKAGE_DIR"))
 
 ENFORCE_RESEARCH_ALLOWLIST = (
     os.environ.get("MANYAM_ENFORCE_ALLOWLIST", "false").lower() == "true"
 )
+ASYNC_MODEL_LOAD = (
+    os.environ.get("MANYAM_ASYNC_MODEL_LOAD", "false").lower() == "true"
+)
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 16_000_000
+MAX_BATCH_FILES = 10
 
 inference_lock = threading.Lock()
+_model_load_lock = threading.Lock()
 
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=os.environ.get("MANYAM_LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
 logger = logging.getLogger("manyam_api")
 
 with open(
-    BASE_DIR / "research_allowlist.json"
+    BASE_DIR / "research_allowlist.json",
+    encoding="utf-8",
 ) as f:
 
     RESEARCH_ALLOWLIST = json.load(f)
 
 
 # ==========================================
-# 4. Model startup
+# 4. Model startup & shutdown
 # ==========================================
+
+def _load_models_once(app) -> None:
+    with _model_load_lock:
+        if getattr(app.state, "models_ready", False):
+            return
+        app.state.models_state = "loading"
+        app.state.models_error = None
+        try:
+            logger.info("Initializing AI engine from package directory: %s", PACKAGE_DIR)
+            loaded = load_engine(PACKAGE_DIR)
+            app.state.models = loaded
+            app.state.models_ready = True
+            app.state.models_state = "ready"
+            app.state.models_error = None
+            status = get_engine_status()
+            logger.info(
+                "AI engine ready: %d/%d models loaded (%s).",
+                status["models_loaded"],
+                status["expected_models"],
+                status["runtime"],
+            )
+        except Exception as exc:
+            err_msg = f"{type(exc).__name__}: {exc}"
+            app.state.models = {}
+            app.state.models_ready = False
+            app.state.models_state = "failed"
+            app.state.models_error = err_msg
+            logger.exception("AI model loading failed during startup: %s", err_msg)
+        finally:
+            app.state.models_event.set()
+
 
 @asynccontextmanager
 async def lifespan(app):
 
     app.state.models_ready = False
+    app.state.models_state = "loading"
     app.state.models = {}
     app.state.models_error = None
     app.state.models_event = threading.Event()
+    app.state.started_at = time.time()
 
     init_db()
     init_security_db()
 
-    def _background_load():
-        try:
-            app.state.models = load_engine(PACKAGE_DIR)
-            app.state.models_ready = True
-        except Exception as exc:
-            logger.exception("Background AI model loading failed")
-            app.state.models_error = str(exc)
-        finally:
-            app.state.models_event.set()
-
-    threading.Thread(target=_background_load, name="manyam-model-loader", daemon=True).start()
+    if ASYNC_MODEL_LOAD:
+        logger.info("Starting AI model loader in background thread (MANYAM_ASYNC_MODEL_LOAD=true).")
+        threading.Thread(
+            target=_load_models_once,
+            args=(app,),
+            name="manyam-model-loader",
+            daemon=True,
+        ).start()
+    else:
+        _load_models_once(app)
 
     try:
         yield
     finally:
+        logger.info("Shutting down Manyam Sickle Care AI API; releasing model references.")
+        unload_engine()
+        app.state.models = {}
         app.state.models_ready = False
+        app.state.models_state = "stopped"
+        app.state.models_event.clear()
 
 
 def _ensure_models_ready(timeout_seconds: float = 180.0) -> bool:
     if getattr(app.state, "models_ready", False):
         return True
+    if getattr(app.state, "models_state", None) == "failed":
+        return False
     event = getattr(app.state, "models_event", None)
-    if event is not None:
+    if event is not None and getattr(app.state, "models_state", None) == "loading":
         event.wait(timeout=timeout_seconds)
     return bool(getattr(app.state, "models_ready", False))
+
+
+def _model_unavailable_detail() -> str:
+    err = getattr(app.state, "models_error", None)
+    state = getattr(app.state, "models_state", "not_loaded")
+    if err:
+        return f"AI engine unavailable (model load failed): {err}"
+    if state == "loading":
+        return "AI models are still loading. Please retry in a few seconds."
+    return f"AI engine unavailable (state: {state})."
 
 
 app = FastAPI(
@@ -177,6 +233,10 @@ DEFAULT_ALLOWED_ORIGINS = [
     "http://127.0.0.1:4175",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "http://localhost:5175",
+    "http://127.0.0.1:5175",
     "https://manyam-sickle-care-ai-ge9t.onrender.com",
 ]
 EXTRA_ALLOWED_ORIGINS = [
@@ -190,10 +250,69 @@ app.add_middleware(
     allow_origins=list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + EXTRA_ALLOWED_ORIGINS)),
     allow_origin_regex=r"https://[a-zA-Z0-9-]+\.onrender\.com",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Content-Type", "X-User-Role", "Authorization"],
-    expose_headers=["Content-Disposition"],
+    expose_headers=["Content-Disposition", "X-Request-ID"],
 )
+
+
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    request.state.request_id = request_id
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+    response.headers["X-Request-ID"] = request_id
+    if not request.url.path.startswith("/assets/"):
+        logger.info("%s %s -> %s (%.1f ms) [%s]", request.method, request.url.path, response.status_code, elapsed_ms, request_id[:8])
+    return response
+
+
+@app.exception_handler(HTTPException)
+async def structured_http_exception_handler(request: Request, exc: HTTPException):
+    request_id = getattr(request.state, "request_id", None)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": exc.detail,
+            "error_code": f"http_{exc.status_code}",
+            "status_code": exc.status_code,
+            "request_id": request_id,
+        },
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    request_id = getattr(request.state, "request_id", None)
+    logger.warning("Request validation error on %s: %s", request.url.path, exc.errors())
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": "Invalid request payload or missing required form fields.",
+            "error_code": "validation_error",
+            "status_code": 422,
+            "errors": exc.errors(),
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    request_id = getattr(request.state, "request_id", None)
+    logger.exception("Unhandled server error on %s [%s]", request.url.path, request_id)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Internal server error while processing the request.",
+            "error_code": "internal_server_error",
+            "status_code": 500,
+            "request_id": request_id,
+        },
+    )
 
 
 # ==========================================
@@ -235,31 +354,74 @@ def root():
 
 
 # ==========================================
-# 6. Health check endpoint
+# 6. Health & model status endpoints
 # ==========================================
+
+def _build_health_payload() -> dict:
+    engine = get_engine_status()
+    error = getattr(app.state, "models_error", None) or engine.get("error")
+    ready = bool(getattr(app.state, "models_ready", False) and engine.get("ready", False))
+    state = getattr(app.state, "models_state", engine.get("state", "not_loaded"))
+    if ready:
+        status = "healthy"
+    elif error or state == "failed":
+        status = "degraded"
+    else:
+        status = "warming_up"
+    started_at = getattr(app.state, "started_at", None)
+    return {
+        "status": status,
+        "backend_up": True,
+        "models_ready": ready,
+        "models_state": "ready" if ready else ("failed" if (error or state == "failed") else state),
+        "models_loaded": engine["models_loaded"],
+        "expected_models": engine["expected_models"],
+        "backend": engine["runtime"] or "unavailable",
+        "runtime": engine["runtime"],
+        "models_error": error,
+        "package_dir": str(PACKAGE_DIR),
+        "load_count": engine["load_count"],
+        "uptime_seconds": round(time.time() - started_at, 1) if started_at else 0.0,
+        "prediction_policy_status": "ACTIVE" if ready else "UNAVAILABLE",
+        "research_only": True,
+        "clinical_diagnosis": False,
+    }
+
+
+@app.get("/health")
+def root_health():
+    """Liveness + AI readiness summary (always 200 while FastAPI is alive)."""
+    return _build_health_payload()
+
+
+@app.get("/model-status")
+def model_status():
+    """Detailed live AI model loading inventory and error diagnostics."""
+    engine = get_engine_status()
+    error = getattr(app.state, "models_error", None) or engine.get("error")
+    ready = bool(getattr(app.state, "models_ready", False) and engine.get("ready", False))
+    state = "ready" if ready else ("failed" if error else getattr(app.state, "models_state", engine.get("state", "not_loaded")))
+    return {
+        **engine,
+        "ready": ready,
+        "state": state,
+        "error": error,
+        "package_dir": str(PACKAGE_DIR),
+        "svm": get_svm_status(),
+        "research_only": True,
+        "clinical_diagnosis": False,
+    }
+
 
 @app.get("/api/v1/health")
 def health():
-
-    error = getattr(app.state, "models_error", None)
-    if error:
+    payload = _build_health_payload()
+    if payload["models_state"] == "failed":
         raise HTTPException(
             status_code=503,
-            detail=f"AI engine unavailable: {error}"
+            detail=f"AI engine unavailable: {payload['models_error']}",
         )
-
-    ready = getattr(app.state, "models_ready", False)
-    models = getattr(app.state, "models", {}) or {}
-
-    return {
-        "status": "healthy" if ready else "warming_up",
-        "models_ready": ready,
-        "models_loaded": len(models),
-        "backend": "LiteRT / TFLite" if any(hasattr(v, "interpreter") for v in models.values()) or (BASE_DIR / "ai_package" / "models_tflite" / "tflite_manifest.json").is_file() else "Keras",
-        "prediction_status": "INCONCLUSIVE",
-        "research_only": True,
-        "clinical_diagnosis": False
-    }
+    return payload
 
 
 # ==========================================
@@ -268,47 +430,49 @@ def health():
 
 @app.get("/api/v1/models")
 def model_information():
+    engine = get_engine_status()
+    by_role = {m["role"]: m for m in engine["models"]}
+
+    def _entry(role: str, name: str, purpose: str, default_input: list[int], extra: dict | None = None) -> dict:
+        m = by_role.get(role) or {}
+        item = {
+            "name": name,
+            "role": role,
+            "purpose": purpose,
+            "format": m.get("runtime") or engine.get("runtime") or "unloaded",
+            "loaded": bool(m.get("loaded", False)),
+            "artifact": m.get("artifact"),
+            "sha256": m.get("sha256"),
+            "input_shape": m.get("input_shape", [None, *default_input])[1:] if isinstance(m.get("input_shape"), list) and len(m.get("input_shape", [])) == 4 else default_input,
+            "output_shape": m.get("output_shape"),
+            "status": "loaded" if m.get("loaded") else ("failed" if engine.get("error") else "not loaded"),
+        }
+        if extra:
+            item.update(extra)
+        return item
 
     return {
-
+        "state": engine["state"],
+        "ready": engine["ready"],
+        "runtime": engine["runtime"],
+        "error": getattr(app.state, "models_error", None) or engine.get("error"),
         "models": [
-
-            {
-                "name": "RBC Localizer V2",
-                "format": "Keras",
-                "input_shape": [240, 320, 3]
-            },
-
-            {
-                "name": "MobileNetV3-Small",
-                "purpose": "RBC Input Validation",
-                "input_shape": [224, 224, 3]
-            },
-
-            {
-                "name": "MobileNetV3-Large",
-                "purpose": "Morphology Classification",
-                "input_shape": [224, 224, 3]
-            },
-            {
-                "name": "MobileNetV2 whole-image classifier",
-                "purpose": "Separate provisional image-level research output",
-                "format": "Keras",
-                "input_shape": [224, 224, 3],
+            _entry("localizer", "RBC Localizer V2", "RBC candidate center localization", [240, 320, 3]),
+            _entry("validator", "MobileNetV3-Small", "RBC Input Validation", [224, 224, 3]),
+            _entry("classifier", "MobileNetV3-Large", "Morphology Classification", [224, 224, 3], {
+                "class_mapping": {"0": "Circular", "1": "Elongated", "2": "Other"},
+            }),
+            _entry("whole_image_classifier", "MobileNetV2 whole-image classifier", "Image-level screening research output", [224, 224, 3], {
                 "class_mapping": {"0": "Negative", "1": "Positive"},
                 "positive_threshold": 0.15,
-                "status": "loaded; not used as the final combined result"
-            },
+            }),
             get_svm_status(),
-
         ],
-
-        "classifier_mapping_verified": False,
-        "training_preprocessing_verified": False,
+        "classifier_mapping_verified": engine["config_class_mapping_independently_verified"],
+        "training_preprocessing_verified": engine["config_training_preprocessing_verified"],
         "quality_engine_v3_active": False,
         "clinical_validation": False,
-        "expert_review_required": True
-
+        "expert_review_required": True,
     }
 
 
@@ -693,8 +857,9 @@ def _run_single_analysis(
                 sample_id=sample_id,
             )
             result["auto_generated_pdf"] = auto_pdf
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("Auto PDF generation failed for analysis %s", analysis_id)
+            result["auto_generated_pdf_error"] = str(exc)
     log_audit(
         action="ai_analysis",
         result="success",
@@ -736,7 +901,7 @@ def analyze_smear(
 
         raise HTTPException(
             status_code=503,
-            detail="AI engine unavailable"
+            detail=_model_unavailable_detail(),
         )
 
     try:
@@ -774,13 +939,21 @@ def analyze_smears(
 
         raise HTTPException(
             status_code=503,
-            detail="AI engine unavailable"
+            detail=_model_unavailable_detail(),
         )
 
     if not files:
         raise HTTPException(
             status_code=400,
             detail="No image files provided"
+        )
+
+    if len(files) > MAX_BATCH_FILES:
+        for f in files:
+            f.file.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maximum {MAX_BATCH_FILES} images may be submitted in a single batch."
         )
 
     results = []
@@ -807,6 +980,13 @@ def analyze_smears(
                 "image": filename,
                 "status_code": exc.status_code,
                 "detail": exc.detail,
+            })
+        except Exception as exc:
+            logger.exception("Unexpected batch analysis error for %s", filename)
+            errors.append({
+                "image": filename,
+                "status_code": 500,
+                "detail": f"Unexpected inference error: {exc}",
             })
 
     return {
@@ -1235,10 +1415,6 @@ def deploy_model_version(version_id: str, authorization: str | None = Header(def
         after_obj=after,
     )
     return {"before": before, "after": after}
-
-
-if SERVE_STATIC_UI and (STATIC_DIST_DIR / "index.html").is_file():
-    app.mount("/", StaticFiles(directory=str(STATIC_DIST_DIR), html=True), name="frontend-ui")
 
 
 # ==========================================

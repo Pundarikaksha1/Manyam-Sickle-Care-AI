@@ -17,7 +17,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from './auth';
-import { API_BASE } from './apiBase';
+import { apiUrl, fetchJsonWithTimeout, isAbortOrTimeoutError } from './apiBase';
 import { useI18n } from './i18n';
 import './lab-workspace.css';
 
@@ -27,7 +27,6 @@ export default function ResearchAnalytics() {
   const { tr } = useI18n();
   const { session } = useAuth();
   const token = session?.token || '';
-  const base = API_BASE;
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -62,14 +61,17 @@ export default function ResearchAnalytics() {
     setError('');
     try {
       const qs = buildQuery();
-      const resp = await fetch(`${base}/api/v1/analytics/research?${qs.toString()}`, {
+      const { response: resp, data: json } = await fetchJsonWithTimeout(`/api/v1/analytics/research?${qs.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await resp.json().catch(() => ({}));
+      }, 20000);
       if (!resp.ok) throw new Error(json.detail || 'Could not load research analytics.');
       setData(json);
     } catch (err) {
-      setError(err instanceof TypeError ? 'Backend unreachable. Start the local FastAPI server.' : err.message);
+      if (isAbortOrTimeoutError(err)) {
+        setError('Analytics request timed out. Please retry.');
+      } else {
+        setError(err instanceof TypeError ? 'Backend unreachable. Start the local FastAPI server and retry.' : err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -82,7 +84,7 @@ export default function ResearchAnalytics() {
   function exportUrl(kind) {
     const qs = buildQuery();
     if (token) qs.set('token', token);
-    return `${base}/api/v1/analytics/export/${kind}?${qs.toString()}`;
+    return apiUrl(`/api/v1/analytics/export/${kind}?${qs.toString()}`);
   }
 
   const ov = data?.overview || {};
@@ -164,7 +166,7 @@ export default function ResearchAnalytics() {
         </div>
       </section>
 
-      {error && <p className="lab-warning">{tr(error)}</p>}
+      {error && <div className="lab-warning" role="alert">{tr(error)} <button type="button" className="lab-row-link" style={{ marginLeft: '8px' }} onClick={loadAnalytics}>{tr('Retry')}</button></div>}
       {loading && <p className="lab-muted">{tr('Computing analytics from database…')}</p>}
 
       {data && (

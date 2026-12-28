@@ -6,12 +6,18 @@ import hashlib
 import argparse
 import gc
 import json
+import logging
 import os
+import threading
+from datetime import datetime, timezone
 
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger("manyam_engine")
+BACKEND_DIR = Path(__file__).resolve().parent
 
 
 maximum_filter = getattr(importlib.import_module('scipy.ndimage._filters'), 'maximum_filter')
@@ -24,7 +30,7 @@ import pandas as pd
 
 CLASSIFIER_SIZE = 224
 CROP_SIZE = 48
-config = {'model_version': 'V2', 'model_path': '/content/drive/MyDrive/Manyam_Sickle_Care_AI/training_results/20261215_054112/localization_v2_experimental/mobilenetv3_rbc_localizer_v2_best.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
+config = {'model_version': 'V2', 'model_path': 'models/rbc_localizer_v2.keras', 'input_width': 320, 'input_height': 240, 'gaussian_sigma': 1.5, 'peak_threshold': 0.4, 'min_distance': 8, 'match_radius': 5, 'validation_recall': 90.93, 'high_annotation_recall': 90.18, 'matched_centers': 2907, 'missed_annotations': 290, 'unmatched_detections': 6815, 'selection_status': 'Experimental Candidate', 'clinical_validation': False, 'model_sha256': 'f2805c64e2ba18c748dfbae7fa4dd6ba022df41d7c4c7b4f0b18c8c42fcf69fb'}
 DEFAULT_CROP_SIZE = 48
 MAX_CROP_SIZE = 80
 MIN_CROP_SIZE = 40
@@ -56,6 +62,101 @@ SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", 
 LOADED_MODEL_VERSIONS = {}
 WHOLE_IMAGE_CLASSIFIER = None
 WHOLE_IMAGE_CLASSIFIER_INFO = {}
+final_localizer = None
+gate_model = None
+rbc_classifier = None
+
+EXPECTED_MODEL_CONTRACTS = {
+    "localizer": {"input_shape": (None, 240, 320, 3), "output_shape": (None, 240, 320, 1), "name": "RBC Localizer V2"},
+    "validator": {"input_shape": (None, 224, 224, 3), "output_shape": (None, 1), "name": "MobileNetV3-Small Validator"},
+    "classifier": {"input_shape": (None, 224, 224, 3), "output_shape": (None, 3), "name": "MobileNetV3-Large Morphology Classifier"},
+    "whole_image_classifier": {"input_shape": (None, 224, 224, 3), "output_shape": (None, 1), "name": "MobileNetV2 Whole-Image Classifier"},
+}
+REQUIRED_HEAD_WEIGHT_KEYS = ("bn_scale", "bn_offset", "w1", "b1", "w2", "b2", "target_layer", "spatial_shape")
+
+_engine_lock = threading.Lock()
+_loaded_models: dict = {}
+_loaded_package_dir: Path | None = None
+_loaded_runtime: str | None = None
+_loaded_force_keras: bool | None = None
+_loaded_at_utc: str | None = None
+_engine_load_count = 0
+_engine_load_error: str | None = None
+_config_mapping_meta: dict = {}
+
+
+def resolve_package_dir(package_directory=None) -> Path:
+    """Resolve package dir reliably to an absolute path relative to backend/ if needed."""
+    raw = package_directory if package_directory not in (None, "") else os.environ.get("MANYAM_PACKAGE_DIR")
+    if raw in (None, ""):
+        return (BACKEND_DIR / "ai_package").resolve()
+    candidate = Path(raw)
+    if not candidate.is_absolute():
+        return (BACKEND_DIR / candidate).resolve()
+    return candidate.resolve()
+
+
+def is_engine_ready() -> bool:
+    return (
+        len(_loaded_models) == len(EXPECTED_MODEL_CONTRACTS)
+        and final_localizer is not None
+        and gate_model is not None
+        and rbc_classifier is not None
+        and WHOLE_IMAGE_CLASSIFIER is not None
+    )
+
+
+def unload_engine() -> None:
+    """Release loaded model handles cleanly during server shutdown."""
+    global LOADED_MODEL_VERSIONS, WHOLE_IMAGE_CLASSIFIER, WHOLE_IMAGE_CLASSIFIER_INFO
+    global final_localizer, gate_model, rbc_classifier
+    global _loaded_models, _loaded_package_dir, _loaded_runtime, _loaded_force_keras, _loaded_at_utc
+
+    with _engine_lock:
+        _loaded_models.clear()
+        LOADED_MODEL_VERSIONS = {}
+        WHOLE_IMAGE_CLASSIFIER = None
+        WHOLE_IMAGE_CLASSIFIER_INFO = {}
+        final_localizer = None
+        gate_model = None
+        rbc_classifier = None
+        _loaded_package_dir = None
+        _loaded_runtime = None
+        _loaded_force_keras = None
+        _loaded_at_utc = None
+
+
+def get_engine_status() -> dict:
+    """Return live model loading status, runtime, shapes, hashes, and verification metadata."""
+    with _engine_lock:
+        ready = is_engine_ready()
+        models_detail = []
+        for role, contract in EXPECTED_MODEL_CONTRACTS.items():
+            ver = LOADED_MODEL_VERSIONS.get(role) or (WHOLE_IMAGE_CLASSIFIER_INFO if role == "whole_image_classifier" and WHOLE_IMAGE_CLASSIFIER_INFO else {})
+            models_detail.append({
+                "role": role,
+                "name": contract["name"],
+                "loaded": role in _loaded_models,
+                "runtime": _loaded_runtime if role in _loaded_models else None,
+                "artifact": ver.get("artifact"),
+                "sha256": ver.get("sha256"),
+                "input_shape": [None if d is None else int(d) for d in (ver.get("input_shape") or contract["input_shape"])],
+                "output_shape": [None if d is None else int(d) for d in (ver.get("output_shape") or contract["output_shape"])],
+            })
+        return {
+            "ready": ready,
+            "state": "ready" if ready else ("failed" if _engine_load_error else "not_loaded"),
+            "runtime": _loaded_runtime,
+            "package_dir": str(_loaded_package_dir) if _loaded_package_dir else str(resolve_package_dir()),
+            "models_loaded": len(_loaded_models),
+            "expected_models": len(EXPECTED_MODEL_CONTRACTS),
+            "load_count": _engine_load_count,
+            "loaded_at_utc": _loaded_at_utc,
+            "error": _engine_load_error,
+            "models": models_detail,
+            "config_class_mapping_independently_verified": bool(_config_mapping_meta.get("classifier_mapping_independently_verified", False)),
+            "config_training_preprocessing_verified": bool(_config_mapping_meta.get("training_preprocessing_verified", False)),
+        }
 
 def detect_centers(heatmap, threshold, min_distance):
 
@@ -909,12 +1010,61 @@ MODEL_ALIASES = {'final_localizer': 'localizer', 'gate_model': 'validator', 'rbc
 
 
 def _get_tflite_interpreter():
+    litert_missing = None
     try:
         from ai_edge_litert.interpreter import Interpreter
-        return Interpreter
-    except ImportError:
+        return Interpreter, "LiteRT/TFLite (ai-edge-litert)"
+    except ModuleNotFoundError as exc:
+        if exc.name in {"ai_edge_litert", "ai_edge_litert.interpreter"}:
+            litert_missing = exc
+        else:
+            logger.exception("LiteRT dependency import failed: %s", exc)
+            raise RuntimeError(f"LiteRT runtime dependency failed to import: {exc}") from exc
+    except (ImportError, OSError) as exc:
+        logger.exception("LiteRT native wrapper failed to load (DLL or Application Control policy?): %s", exc)
+        raise RuntimeError(f"LiteRT runtime failed to load native library: {exc}") from exc
+
+    try:
         import tensorflow as tf
-        return tf.lite.Interpreter
+        return tf.lite.Interpreter, "TensorFlow Lite"
+    except ModuleNotFoundError as tf_exc:
+        raise RuntimeError(
+            "Neither 'ai-edge-litert' nor 'tensorflow' is installed for TFLite inference "
+            f"(ai-edge-litert error: {litert_missing}; tensorflow error: {tf_exc})."
+        ) from tf_exc
+    except (ImportError, OSError) as tf_exc:
+        raise RuntimeError(
+            f"LiteRT is not installed and TensorFlow failed to load: {tf_exc}"
+        ) from tf_exc
+
+
+def _validate_model_contract(role: str, model) -> None:
+    contract = EXPECTED_MODEL_CONTRACTS[role]
+    actual_in = tuple(None if d is None else int(d) for d in model.input_shape)
+    actual_out = tuple(None if d is None else int(d) for d in model.output_shape)
+    expected_in = contract["input_shape"]
+    expected_out = contract["output_shape"]
+    if actual_in != expected_in or actual_out != expected_out:
+        raise RuntimeError(
+            f"Incompatible model checkpoint for '{role}': expected input {expected_in} -> output {expected_out}, "
+            f"got input {actual_in} -> output {actual_out}."
+        )
+
+
+def _verify_sha256(path: Path, expected_sha256: str | None, label: str) -> str:
+    if not path.is_file():
+        raise FileNotFoundError(f"Required model file not found ({label}): {path}")
+    if path.stat().st_size == 0:
+        raise RuntimeError(f"Model file is empty ({label}): {path}")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if not expected_sha256:
+        raise RuntimeError(f"Manifest entry missing SHA-256 checksum for '{label}' ({path.name}).")
+    if digest != expected_sha256:
+        raise RuntimeError(
+            f"Model integrity check failed for '{label}' ({path.name}): "
+            f"expected sha256 {expected_sha256}, got {digest}."
+        )
+    return digest
 
 
 class _ArrayResult:
@@ -929,13 +1079,19 @@ class _TFLiteModel:
     """Lightweight LiteRT/TFLite model wrapper compatible with Keras predict/__call__."""
 
     def __init__(self, model_path: Path, num_threads: int = 1) -> None:
-        interpreter_cls = _get_tflite_interpreter()
+        if not model_path.is_file():
+            raise FileNotFoundError(f"TFLite model file not found: {model_path}")
+        interpreter_cls, runtime_name = _get_tflite_interpreter()
+        self.runtime_name = runtime_name
         self.interpreter = interpreter_cls(model_path=str(model_path), num_threads=num_threads)
         self.interpreter.allocate_tensors()
-        in_detail = self.interpreter.get_input_details()[0]
+        in_details = self.interpreter.get_input_details()
+        out_details = self.interpreter.get_output_details()
+        if not in_details or not out_details:
+            raise RuntimeError(f"Invalid TFLite model (missing input/output tensors): {model_path}")
+        in_detail = in_details[0]
         self._in_idx = in_detail["index"]
         self.input_shape = tuple(None if i == 0 else int(d) for i, d in enumerate(in_detail["shape"]))
-        out_details = self.interpreter.get_output_details()
         self._out_idx = out_details[0]["index"]
         self.output_shape = tuple(None if i == 0 else int(d) for i, d in enumerate(out_details[0]["shape"]))
 
@@ -961,21 +1117,41 @@ class _TFLiteGradCAMClassifier(_TFLiteModel):
     """Dual-output TFLite morphology classifier supporting exact NumPy Grad-CAM."""
 
     def __init__(self, model_path: Path, head_weights_path: Path, num_threads: int = 1) -> None:
-        interpreter_cls = _get_tflite_interpreter()
+        if not model_path.is_file():
+            raise FileNotFoundError(f"TFLite morphology classifier not found: {model_path}")
+        if not head_weights_path.is_file():
+            raise FileNotFoundError(f"Grad-CAM head weights not found: {head_weights_path}")
+        interpreter_cls, runtime_name = _get_tflite_interpreter()
+        self.runtime_name = runtime_name
         self.interpreter = interpreter_cls(model_path=str(model_path), num_threads=num_threads)
         self.interpreter.allocate_tensors()
-        in_detail = self.interpreter.get_input_details()[0]
+        in_details = self.interpreter.get_input_details()
+        out_details = self.interpreter.get_output_details()
+        if not in_details:
+            raise RuntimeError(f"Invalid TFLite morphology classifier (no input tensor): {model_path}")
+        in_detail = in_details[0]
         self._in_idx = in_detail["index"]
         self.input_shape = tuple(None if i == 0 else int(d) for i, d in enumerate(in_detail["shape"]))
 
-        out_details = self.interpreter.get_output_details()
-        self._conv_idx = next(d["index"] for d in out_details if len(d["shape"]) == 4)
-        prob_detail = next(d for d in out_details if len(d["shape"]) == 2)
+        conv_details = [d for d in out_details if len(d["shape"]) == 4]
+        prob_details = [d for d in out_details if len(d["shape"]) == 2]
+        if len(conv_details) != 1 or len(prob_details) != 1:
+            raise RuntimeError(
+                f"Incompatible morphology classifier '{model_path.name}': expected exactly one 4D conv output "
+                f"and one 2D probability output, found {[list(d['shape']) for d in out_details]}."
+            )
+        self._conv_idx = conv_details[0]["index"]
+        prob_detail = prob_details[0]
         self._prob_idx = prob_detail["index"]
         self._out_idx = self._prob_idx
         self.output_shape = tuple(None if i == 0 else int(d) for i, d in enumerate(prob_detail["shape"]))
 
         with np.load(head_weights_path) as data:
+            missing_keys = [k for k in REQUIRED_HEAD_WEIGHT_KEYS if k not in data.files]
+            if missing_keys:
+                raise RuntimeError(
+                    f"Head weights file '{head_weights_path.name}' is missing required arrays: {missing_keys}."
+                )
             self._head_weights = {
                 "bn_scale": data["bn_scale"].copy(),
                 "bn_offset": data["bn_offset"].copy(),
@@ -984,6 +1160,9 @@ class _TFLiteGradCAMClassifier(_TFLiteModel):
                 "w2": data["w2"].copy(),
                 "b2": data["b2"].copy(),
             }
+            for wname, warr in self._head_weights.items():
+                if not np.isfinite(warr).all():
+                    raise RuntimeError(f"Head weights '{wname}' contains NaN or Inf values.")
             target_layer = str(data["target_layer"][0])
             spatial_shape = [None if int(d) < 0 else int(d) for d in data["spatial_shape"]]
 
@@ -1006,150 +1185,221 @@ class _TFLiteGradCAMClassifier(_TFLiteModel):
         return conv_out, probs, self._head_weights
 
 
-def load_engine(package_directory):
+def load_engine(package_directory, force_reload: bool = False):
 
     global LOADED_MODEL_VERSIONS
     global WHOLE_IMAGE_CLASSIFIER, WHOLE_IMAGE_CLASSIFIER_INFO
+    global final_localizer, gate_model, rbc_classifier
+    global _loaded_models, _loaded_package_dir, _loaded_runtime, _loaded_force_keras
+    global _loaded_at_utc, _engine_load_count, _engine_load_error, _config_mapping_meta
 
-    package = Path(package_directory).resolve()
-    project_root = package.parent
-
-    split_metadata = json.loads((project_root / "models" / "dataset_splits.json").read_text(encoding="utf-8"))
-    calibration = json.loads((project_root / "models" / "best_model" / "generalization_and_calibration.json").read_text(encoding="utf-8"))
-    class_mapping = split_metadata.get("class_names") or {}
-    if class_mapping != {"0": "Negative", "1": "Positive"}:
-        raise RuntimeError("Whole-image CNN class mapping is missing or unsupported")
-    threshold = calibration.get("val_tuned_test_metrics", {}).get("threshold")
-    if not isinstance(threshold, (int, float)) or not 0.0 < float(threshold) < 1.0:
-        raise RuntimeError("Whole-image CNN has no valid saved test-tuned threshold")
-
-    tflite_dir = package / "models_tflite"
-    tflite_manifest_path = tflite_dir / "tflite_manifest.json"
+    package = resolve_package_dir(package_directory)
     force_keras = os.environ.get("MANYAM_FORCE_KERAS", "false").lower() == "true"
 
-    loaded_models = {}
-    loaded_versions = {}
+    with _engine_lock:
+        if (
+            not force_reload
+            and is_engine_ready()
+            and _loaded_package_dir == package
+            and _loaded_force_keras == force_keras
+        ):
+            logger.info("AI engine already loaded from %s (%s); reusing existing models.", package, _loaded_runtime)
+            return dict(_loaded_models)
 
-    if not force_keras and tflite_manifest_path.is_file():
-        t_manifest = json.loads(tflite_manifest_path.read_text(encoding="utf-8"))
-        t_hashes = t_manifest.get("files") or {}
+        # Clear partial/stale state before attempting load so failures are never masked.
+        _loaded_models.clear()
+        LOADED_MODEL_VERSIONS = {}
+        WHOLE_IMAGE_CLASSIFIER = None
+        WHOLE_IMAGE_CLASSIFIER_INFO = {}
+        final_localizer = None
+        gate_model = None
+        rbc_classifier = None
+        _loaded_package_dir = None
+        _loaded_runtime = None
+        _loaded_force_keras = None
+        _loaded_at_utc = None
+        _engine_load_error = None
 
-        for role, filename in TFLITE_MODEL_FILES.items():
-            path = tflite_dir / filename
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            expected = (t_hashes.get(filename) or {}).get("sha256")
-            if expected and digest != expected:
-                raise RuntimeError(f"TFLite model integrity failure: {filename}")
+        try:
+            if not package.is_dir():
+                raise FileNotFoundError(f"AI package directory not found: {package}")
 
-            if role == "classifier":
-                head_path = tflite_dir / "rbc_morphology_head_weights.npz"
-                if not head_path.is_file():
-                    raise FileNotFoundError(head_path)
-                loaded_models[role] = _TFLiteGradCAMClassifier(path, head_path)
+            project_root = package.parent
+            splits_path = project_root / "models" / "dataset_splits.json"
+            calibration_path = project_root / "models" / "best_model" / "generalization_and_calibration.json"
+            if not splits_path.is_file():
+                raise FileNotFoundError(f"Dataset split metadata not found: {splits_path}")
+            if not calibration_path.is_file():
+                raise FileNotFoundError(f"Whole-image calibration metadata not found: {calibration_path}")
+
+            class_map_path = package / "configs" / "class_mapping.json"
+            _config_mapping_meta = (
+                json.loads(class_map_path.read_text(encoding="utf-8"))
+                if class_map_path.is_file()
+                else {}
+            )
+
+            split_metadata = json.loads(splits_path.read_text(encoding="utf-8"))
+            calibration = json.loads(calibration_path.read_text(encoding="utf-8"))
+            class_mapping = split_metadata.get("class_names") or {}
+            if class_mapping != {"0": "Negative", "1": "Positive"}:
+                raise RuntimeError(f"Whole-image CNN class mapping is missing or unsupported: {class_mapping}")
+            threshold = calibration.get("val_tuned_test_metrics", {}).get("threshold")
+            if not isinstance(threshold, (int, float)) or not 0.0 < float(threshold) < 1.0:
+                raise RuntimeError(f"Whole-image CNN has no valid saved test-tuned threshold: {threshold!r}")
+
+            tflite_dir = package / "models_tflite"
+            tflite_manifest_path = tflite_dir / "tflite_manifest.json"
+
+            loaded_models = {}
+            loaded_versions = {}
+
+            if not force_keras and tflite_manifest_path.is_file():
+                logger.info("Loading LiteRT/TFLite models from %s", tflite_dir)
+                t_manifest = json.loads(tflite_manifest_path.read_text(encoding="utf-8"))
+                t_hashes = t_manifest.get("files") or {}
+
+                for role, filename in TFLITE_MODEL_FILES.items():
+                    path = (tflite_dir / filename).resolve()
+                    expected = (t_hashes.get(filename) or {}).get("sha256")
+                    digest = _verify_sha256(path, expected, role)
+
+                    if role == "classifier":
+                        head_path = (tflite_dir / "rbc_morphology_head_weights.npz").resolve()
+                        model_obj = _TFLiteGradCAMClassifier(path, head_path)
+                    else:
+                        model_obj = _TFLiteModel(path)
+                    _validate_model_contract(role, model_obj)
+                    loaded_models[role] = model_obj
+                    loaded_versions[role] = {
+                        "artifact": str(path.relative_to(project_root)).replace("\\", "/"),
+                        "sha256": digest,
+                        "input_shape": model_obj.input_shape,
+                        "output_shape": model_obj.output_shape,
+                    }
+
+                whole_name = "mobilenetv2_smear_classifier.tflite"
+                whole_path = (tflite_dir / whole_name).resolve()
+                whole_expected = (t_hashes.get(whole_name) or {}).get("sha256")
+                whole_digest = _verify_sha256(whole_path, whole_expected, "whole_image_classifier")
+                whole_image_model = _TFLiteModel(whole_path)
+                _validate_model_contract("whole_image_classifier", whole_image_model)
+
+                loaded_models["whole_image_classifier"] = whole_image_model
+                whole_info = {
+                    "artifact": str(whole_path.relative_to(project_root)).replace("\\", "/"),
+                    "sha256": whole_digest,
+                    "input_shape": whole_image_model.input_shape,
+                    "output_shape": whole_image_model.output_shape,
+                    "class_mapping": class_mapping,
+                    "class_mapping_source": "backend/models/dataset_splits.json",
+                    "positive_threshold": float(threshold),
+                    "threshold_metrics": calibration["val_tuned_test_metrics"],
+                    "preprocessing": "RGB bilinear resize 224x224; embedded Rescaling(2/255, -1)",
+                    "runtime": "LiteRT/TFLite",
+                }
+                runtime_label = "LiteRT/TFLite"
             else:
-                loaded_models[role] = _TFLiteModel(path)
-            loaded_versions[role] = {"artifact": filename, "sha256": digest}
+                if not force_keras and not tflite_manifest_path.is_file():
+                    logger.warning("TFLite manifest not found at %s; attempting explicit Keras model bundle.", tflite_manifest_path)
+                manifest_path = package / "manifest.json"
+                if not manifest_path.is_file():
+                    raise FileNotFoundError(
+                        f"Neither TFLite manifest ({tflite_manifest_path}) nor Keras manifest ({manifest_path}) exists."
+                    )
+                try:
+                    import tensorflow as tf
+                except (ImportError, OSError) as exc:
+                    raise RuntimeError(
+                        f"Keras runtime requested/required but TensorFlow failed to load: {exc}"
+                    ) from exc
+                try:
+                    tf.config.threading.set_intra_op_parallelism_threads(1)
+                    tf.config.threading.set_inter_op_parallelism_threads(1)
+                except RuntimeError:
+                    pass
 
-        for alias, role in MODEL_ALIASES.items():
-            globals()[alias] = loaded_models[role]
-        LOADED_MODEL_VERSIONS = loaded_versions
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                hashes = {record["file"]: record["sha256"] for record in manifest.get("files", [])}
 
-        whole_name = "mobilenetv2_smear_classifier.tflite"
-        whole_path = tflite_dir / whole_name
-        if not whole_path.is_file():
-            raise FileNotFoundError(whole_path)
-        whole_digest = hashlib.sha256(whole_path.read_bytes()).hexdigest()
-        whole_expected = (t_hashes.get(whole_name) or {}).get("sha256")
-        if whole_expected and whole_digest != whole_expected:
-            raise RuntimeError(f"TFLite model integrity failure: {whole_name}")
+                for role, filename in MODEL_FILES.items():
+                    relative = "models/" + filename
+                    path = (package / relative).resolve()
+                    digest = _verify_sha256(path, hashes.get(relative), role)
+                    model_obj = tf.keras.models.load_model(str(path), compile=False)
+                    model_obj.trainable = False
+                    _validate_model_contract(role, model_obj)
+                    loaded_models[role] = model_obj
+                    loaded_versions[role] = {
+                        "artifact": relative,
+                        "sha256": digest,
+                        "input_shape": tuple(None if d is None else int(d) for d in model_obj.input_shape),
+                        "output_shape": tuple(None if d is None else int(d) for d in model_obj.output_shape),
+                    }
 
-        whole_image_model = _TFLiteModel(whole_path)
-        if whole_image_model.input_shape != (None, 224, 224, 3) or whole_image_model.output_shape != (None, 1):
-            raise RuntimeError("Whole-image CNN input/output shape does not match its recorded model contract")
+                image_model_path = (project_root / "models" / "best_model" / "mobilenetv2_smear_classifier.keras").resolve()
+                if not image_model_path.is_file():
+                    raise FileNotFoundError(f"Whole-image Keras classifier not found: {image_model_path}")
+                whole_image_model = tf.keras.models.load_model(str(image_model_path), compile=False)
+                whole_image_model.trainable = False
+                _validate_model_contract("whole_image_classifier", whole_image_model)
+                if getattr(getattr(whole_image_model.layers[-1], "activation", None), "__name__", None) != "sigmoid":
+                    raise RuntimeError("Whole-image CNN output is not a sigmoid probability for the recorded threshold")
+                embedded_rescaling = [
+                    layer for layer in whole_image_model.layers
+                    if isinstance(layer, tf.keras.layers.Rescaling)
+                    and np.isclose(float(layer.scale), 2.0 / 255.0, atol=1e-8)
+                    and np.isclose(float(layer.offset), -1.0, atol=1e-8)
+                ]
+                if not embedded_rescaling:
+                    raise RuntimeError("Whole-image CNN does not contain its recorded RGB [0,255] to [-1,1] preprocessing")
+                loaded_models["whole_image_classifier"] = whole_image_model
+                whole_info = {
+                    "artifact": str(image_model_path.relative_to(project_root)).replace("\\", "/"),
+                    "sha256": hashlib.sha256(image_model_path.read_bytes()).hexdigest(),
+                    "input_shape": tuple(None if d is None else int(d) for d in whole_image_model.input_shape),
+                    "output_shape": tuple(None if d is None else int(d) for d in whole_image_model.output_shape),
+                    "class_mapping": class_mapping,
+                    "class_mapping_source": "backend/models/dataset_splits.json",
+                    "positive_threshold": float(threshold),
+                    "threshold_metrics": calibration["val_tuned_test_metrics"],
+                    "preprocessing": "RGB bilinear resize 224x224; embedded Rescaling(2/255, -1)",
+                    "runtime": "Keras",
+                }
+                runtime_label = "Keras"
 
-        WHOLE_IMAGE_CLASSIFIER = whole_image_model
-        WHOLE_IMAGE_CLASSIFIER_INFO = {
-            "artifact": str(whole_path.relative_to(project_root)).replace("\\", "/"),
-            "sha256": whole_digest,
-            "class_mapping": class_mapping,
-            "class_mapping_source": "backend/models/dataset_splits.json",
-            "positive_threshold": float(threshold),
-            "threshold_metrics": calibration["val_tuned_test_metrics"],
-            "preprocessing": "RGB bilinear resize 224x224; embedded Rescaling(2/255, -1)",
-            "runtime": "LiteRT/TFLite",
-        }
-        loaded_models["whole_image_classifier"] = whole_image_model
-        return loaded_models
-
-    # Keras fallback when TFLite bundle is unavailable or MANYAM_FORCE_KERAS=true
-    import tensorflow as tf
-    try:
-        tf.config.threading.set_intra_op_parallelism_threads(1)
-        tf.config.threading.set_inter_op_parallelism_threads(1)
-    except RuntimeError:
-        pass
-
-    with open(package / "manifest.json") as f:
-        manifest = json.load(f)
-
-    hashes = {
-        record["file"]: record["sha256"]
-        for record in manifest["files"]
-    }
-
-    for role, filename in MODEL_FILES.items():
-        relative = "models/" + filename
-        path = package / relative
-        if not path.is_file():
-            raise FileNotFoundError(path)
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest != hashes[relative]:
-            raise RuntimeError(f"Model integrity failure: {filename}")
-        loaded_models[role] = tf.keras.models.load_model(str(path), compile=False)
-        loaded_versions[role] = {"artifact": filename, "sha256": digest}
-
-    for alias, role in MODEL_ALIASES.items():
-        globals()[alias] = loaded_models[role]
-
-    LOADED_MODEL_VERSIONS = loaded_versions
-
-    image_model_path = project_root / "models" / "best_model" / "mobilenetv2_smear_classifier.keras"
-    if not image_model_path.is_file():
-        raise FileNotFoundError(image_model_path)
-    whole_image_model = tf.keras.models.load_model(str(image_model_path), compile=False)
-    if whole_image_model.input_shape != (None, 224, 224, 3) or whole_image_model.output_shape != (None, 1):
-        raise RuntimeError("Whole-image CNN input/output shape does not match its recorded model contract")
-    if getattr(getattr(whole_image_model.layers[-1], "activation", None), "__name__", None) != "sigmoid":
-        raise RuntimeError("Whole-image CNN output is not a sigmoid probability for the recorded threshold")
-    embedded_rescaling = [
-        layer for layer in whole_image_model.layers
-        if isinstance(layer, tf.keras.layers.Rescaling)
-        and np.isclose(float(layer.scale), 2.0 / 255.0, atol=1e-8)
-        and np.isclose(float(layer.offset), -1.0, atol=1e-8)
-    ]
-    if not embedded_rescaling:
-        raise RuntimeError("Whole-image CNN does not contain its recorded RGB [0,255] to [-1,1] preprocessing")
-    WHOLE_IMAGE_CLASSIFIER = whole_image_model
-    WHOLE_IMAGE_CLASSIFIER_INFO = {
-        "artifact": str(image_model_path.relative_to(project_root)).replace("\\", "/"),
-        "sha256": hashlib.sha256(image_model_path.read_bytes()).hexdigest(),
-        "class_mapping": class_mapping,
-        "class_mapping_source": "backend/models/dataset_splits.json",
-        "positive_threshold": float(threshold),
-        "threshold_metrics": calibration["val_tuned_test_metrics"],
-        "preprocessing": "RGB bilinear resize 224x224; embedded Rescaling(2/255, -1)",
-        "runtime": "Keras",
-    }
-    loaded_models["whole_image_classifier"] = whole_image_model
-
-    return loaded_models
+            for alias, role in MODEL_ALIASES.items():
+                globals()[alias] = loaded_models[role]
+            WHOLE_IMAGE_CLASSIFIER = loaded_models["whole_image_classifier"]
+            WHOLE_IMAGE_CLASSIFIER_INFO = whole_info
+            LOADED_MODEL_VERSIONS = loaded_versions
+            _loaded_models = dict(loaded_models)
+            _loaded_package_dir = package
+            _loaded_runtime = runtime_label
+            _loaded_force_keras = force_keras
+            _loaded_at_utc = datetime.now(timezone.utc).isoformat()
+            _engine_load_count += 1
+            logger.info(
+                "Loaded %d AI models (%s) from %s (load #%d).",
+                len(_loaded_models),
+                runtime_label,
+                package,
+                _engine_load_count,
+            )
+            return dict(_loaded_models)
+        except Exception as exc:
+            _engine_load_error = f"{type(exc).__name__}: {exc}"
+            logger.exception("AI engine failed to load from %s", package)
+            raise
 
 
 from gradcam_service import generate_smear_and_cell_explanations
 
 def analyze_image(image_path, include_explainability: bool = True):
+
+    if not is_engine_ready():
+        detail = _engine_load_error or "load_engine() has not completed successfully."
+        raise RuntimeError(f"AI models are not loaded: {detail}")
 
     path = Path(image_path)
 
@@ -1343,9 +1593,10 @@ def analyze_image(image_path, include_explainability: bool = True):
         "image_cnn_prediction": image_cnn_prediction,
 
         "model_versions": {
-            "localizer": {"architecture": "RBC Localizer V2 (Keras)", **LOADED_MODEL_VERSIONS.get("localizer", {})},
-            "input_validator": {"architecture": "MobileNetV3-Small (Keras)", **LOADED_MODEL_VERSIONS.get("validator", {})},
-            "morphology_classifier": {"architecture": "MobileNetV3-Large (Keras)", **LOADED_MODEL_VERSIONS.get("classifier", {})},
+            "runtime": _loaded_runtime,
+            "localizer": {"architecture": f"RBC Localizer V2 ({_loaded_runtime or 'unloaded'})", **LOADED_MODEL_VERSIONS.get("localizer", {})},
+            "input_validator": {"architecture": f"MobileNetV3-Small ({_loaded_runtime or 'unloaded'})", **LOADED_MODEL_VERSIONS.get("validator", {})},
+            "morphology_classifier": {"architecture": f"MobileNetV3-Large ({_loaded_runtime or 'unloaded'})", **LOADED_MODEL_VERSIONS.get("classifier", {})},
         },
 
         "warnings": decision_warnings,

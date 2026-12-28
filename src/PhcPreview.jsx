@@ -93,47 +93,144 @@ function Overview({ referrals, camps, today }) {
   const pendingByVillage = referrals
     .filter(r => r.status === 'Pending referral')
     .reduce((acc, r) => {
-      acc[r.village] = (acc[r.village] || 0) + 1;
+      const village = villages.find(v => v.id === r.villageId);
+      const name = village ? village.name : 'Unassigned village';
+      acc[name] = (acc[name] || 0) + 1;
       return acc;
     }, {});
   const clusterAlerts = Object.entries(pendingByVillage).sort((a, b) => b[1] - a[1]);
+  const totalRegistered = villages.reduce((sum, v) => sum + v.registered, 0);
+  const totalScreened = villages.reduce((sum, v) => sum + v.screened, 0);
+  const totalPendingScreen = villages.reduce((sum, v) => sum + (v.population - v.screened), 0);
+  const pendingReferrals = referrals.filter(referral => referral.status === 'Pending referral').length;
+  const completedReferrals = referrals.filter(referral => referral.status === 'Referral completed').length;
+  const upcomingCamps = camps.filter(camp => camp.date >= today).length;
   const stats = [
-    [MapPin, 'Assigned villages', villages.length],
-    [Users, 'Assigned ASHA workers', assignments.length],
-    [ClipboardList, 'Pending referrals', referrals.filter(referral => referral.status === 'Pending referral').length],
-    [CalendarDays, 'Upcoming screening camps', camps.filter(camp => camp.date >= today).length],
+    ['Total registered', totalRegistered, 'primary'],
+    ['Screened individuals', totalScreened, 'success'],
+    ['Pending screenings', totalPendingScreen, 'primary'],
+    ['Assigned villages', villages.length, 'primary'],
+    ['Assigned ASHA workers', assignments.length, 'primary'],
+    ['Pending referrals', pendingReferrals, 'danger'],
+    ['Referrals completed', completedReferrals, 'success'],
+    ['Upcoming screening camps', upcomingCamps, 'primary'],
   ];
+  const baseRoute = window.location.hash.startsWith('#/phc-preview') ? '/phc-preview' : '';
+  const links = {
+    villages: baseRoute ? `${baseRoute}/villages` : '/phc-villages',
+    workers: baseRoute ? `${baseRoute}/asha-workers` : '/phc-asha-workers',
+    referrals: baseRoute ? `${baseRoute}/referrals` : '/phc-referrals',
+    camps: baseRoute ? `${baseRoute}/screening-camps` : '/phc-camps',
+  };
   return <>
     <PageHeading title="PHC Medical Officer Dashboard" description="Coordinate village screenings, ASHA follow-ups, referrals and outreach camps." />
     {clusterAlerts.length > 0 && (
-      <section className="phc-card" aria-label={tr('Village cluster alerts')} style={{ borderLeft: '4px solid #d97706', background: '#fffbeb', marginBottom: '16px' }}>
-        <h2 style={{ margin: '0 0 6px', color: '#92400e', fontSize: '1rem' }}>{tr('Village Referral & Screening Cluster Alerts')}</h2>
-        <p style={{ margin: '0 0 8px', color: '#78350f', fontSize: '0.86rem' }}>
-          {tr('Villages with pending referrals requiring PHC Medical Officer follow-up:')}
-        </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+      <section className="phc-card phc-alert-card" aria-label={tr('Village cluster alerts')}>
+        <div>
+          <h2>{tr('Village Referral & Screening Cluster Alerts')}</h2>
+          <p>{tr('Villages with pending referrals requiring PHC Medical Officer follow-up:')}</p>
+        </div>
+        <div className="phc-alert-pills">
           {clusterAlerts.map(([vName, cnt]) => (
-            <Link key={vName} to="/phc-referrals" style={{ padding: '5px 10px', borderRadius: '999px', background: '#ffffff', border: '1px solid #fcd34d', color: '#92400e', fontWeight: 700, fontSize: '0.82rem', textDecoration: 'none' }}>
-              {vName}: {cnt} {tr('pending')}
+            <Link key={vName} to={links.referrals} className="phc-alert-pill">
+              {tr(vName)}: {cnt} {tr('pending')}
             </Link>
           ))}
         </div>
       </section>
     )}
-    <dl className="phc-stats">{stats.map(([Icon, label, count]) => <div key={label} className="phc-card phc-stat">
-      <span className="phc-stat-icon"><Icon size={21} aria-hidden="true" /></span>
-      <dt>{tr(label)}</dt><dd>{format.format(count)}</dd>
+    <dl className="phc-stats">{stats.map(([label, count, tone]) => <div key={label} className="phc-card phc-stat">
+      <dt>{tr(label)}</dt><dd className={`st-num is-${tone}`}>{format.format(count)}</dd>
     </div>)}</dl>
+
     <section className="phc-card phc-coverage" aria-labelledby="phc-coverage-heading">
-      <h2 id="phc-coverage-heading">{tr('Village screening coverage')}</h2>
-      <p>{tr('Coverage is measured against each sample village screening target.')}</p>
-      <ul>{villages.map(village => {
+      <div className="phc-section-head">
+        <div>
+          <h2 id="phc-coverage-heading">{tr('Geographic Overview — ASR District Clusters')}</h2>
+          <p>{tr('Coverage is measured against each sample village screening target.')}</p>
+        </div>
+        <span className="st-badge st-badge-neutral">{tr('Illustrative clusters')}</span>
+      </div>
+      <ul className="phc-cluster-grid">{villages.map(village => {
         const coverage = village.screened / village.population;
-        return <li key={village.id}>
-          <span>{tr(village.name)}</span><strong>{percent.format(coverage)}</strong>
+        const villagePending = referrals.filter(r => r.villageId === village.id && r.status === 'Pending referral').length;
+        return <li key={village.id} className="phc-cluster-card">
+          <div className="phc-cluster-top">
+            <span>{tr(village.name)}</span>
+            <span className={`st-badge ${villagePending > 0 ? 'st-badge-warning' : 'st-badge-success'}`}>
+              {villagePending > 0 ? `${villagePending} ${tr('Pending')}` : tr('On Track')}
+            </span>
+          </div>
+          <small className="st-num">{format.format(village.registered)} {tr('registered')} · {format.format(village.screened)} {tr('screened')} ({percent.format(coverage)})</small>
           <progress max={village.population} value={village.screened} aria-label={`${tr(village.name)} · ${tr('Screening coverage')}`} />
         </li>;
       })}</ul>
+    </section>
+
+    <section className="phc-card phc-delays phc-desktop-section" aria-label={tr('Workflow bottleneck monitoring')}>
+      <div className="phc-section-head">
+        <div>
+          <h2>{tr('Workflow Bottleneck & Delay Monitoring')}</h2>
+          <p>{tr('Authorized escalation view. Technical system configuration remains restricted to Administrators.')}</p>
+        </div>
+        <Link className="st-btn-primary" to={links.referrals}>{tr('Review Flagged Referrals')}</Link>
+      </div>
+      <div className="phc-delay-grid">
+        {villages.map(village => {
+          const pendingFollow = village.worker.pending;
+          const isHot = pendingFollow >= 6;
+          return <article key={village.id} className={`phc-delay-card${isHot ? ' is-hot' : ''}`}>
+            <span>{tr(village.name)} {tr('follow-ups')}</span>
+            <strong className="st-num">{format.format(pendingFollow)} {tr('cases')}</strong>
+            <span className={`st-badge ${isHot ? 'st-badge-danger' : 'st-badge-neutral'}`}>{tr(isHot ? 'Escalation due' : 'Within SLA')}</span>
+          </article>;
+        })}
+      </div>
+    </section>
+
+    <section className="phc-card phc-table-wrap phc-desktop-section">
+      <div className="phc-section-head phc-section-head-pad">
+        <div>
+          <h2>{tr('Village Monitoring Table')}</h2>
+          <p>{tr('Assigned sample villages and ASHA follow-up workload.')}</p>
+        </div>
+        <span className="st-badge st-badge-neutral">{tr('Illustrative data')}</span>
+      </div>
+      <table className="phc-table" aria-label={tr('Village monitoring summary')}>
+        <thead>
+          <tr>
+            <th scope="col">{tr('Village')}</th>
+            <th scope="col">{tr('Registered')}</th>
+            <th scope="col">{tr('Screened')}</th>
+            <th scope="col">{tr('Pending screenings')}</th>
+            <th scope="col">{tr('Follow-ups pending')}</th>
+            <th scope="col">{tr('ASHA Worker')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {villages.map(v => (
+            <tr key={v.id}>
+              <th scope="row">{tr(v.name)}</th>
+              <td className="st-num">{format.format(v.registered)}</td>
+              <td className="st-num">{format.format(v.screened)}</td>
+              <td className="st-num">{format.format(v.population - v.screened)}</td>
+              <td className={`st-num${v.worker.pending >= 6 ? ' phc-hot-num' : ''}`}>{format.format(v.worker.pending)}</td>
+              <td>{v.worker.name}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section className="phc-card phc-reports-strip phc-desktop-section">
+      <h2>{tr('PHC Monitoring Views')}</h2>
+      <p>{tr('Open operational summaries for assigned sample villages.')}</p>
+      <div className="phc-report-tiles">
+        <Link to={links.villages}><strong>{tr('Villages')}</strong><span>{villages.length} {tr('clusters')}</span></Link>
+        <Link to={links.workers}><strong>{tr('ASHA Workers')}</strong><span>{assignments.length} {tr('assigned')}</span></Link>
+        <Link to={links.referrals}><strong>{tr('Referrals')}</strong><span>{pendingReferrals} {tr('pending')}</span></Link>
+        <Link to={links.camps}><strong>{tr('Screening Camps')}</strong><span>{upcomingCamps} {tr('upcoming')}</span></Link>
+      </div>
     </section>
   </>;
 }
@@ -289,12 +386,14 @@ function PhcPreviewShell() {
   return <div className="phc-preview">
     <header className="phc-topbar">
       <button type="button" className="phc-menu" aria-label={tr(menuOpen ? 'Close navigation' : 'Open navigation')}
-        aria-expanded={menuOpen} aria-controls="phc-navigation" onClick={() => setMenuPath(menuOpen ? null : location.pathname)}><Menu size={22} aria-hidden="true" /></button>
-      <Brand /><LanguageSelect />
+        aria-expanded={menuOpen} aria-controls="phc-navigation" onClick={() => setMenuPath(menuOpen ? null : location.pathname)}><Menu size={20} aria-hidden="true" /></button>
+      <Brand subtitle={tr('PHC Medical Officer')} />
+      <span className="st-scope-pill phc-scope-desktop">{tr('Monitoring & Escalation Scope')}</span>
+      <LanguageSelect />
     </header>
     <nav id="phc-navigation" className={`phc-nav${menuOpen ? ' phc-nav-open' : ''}`} aria-label={tr('PHC preview navigation')}>
       {navigation.map(([path, label, Icon]) => <NavLink key={label} end to={path ? `${basePath}/${path}` : basePath} onClick={() => setMenuPath(null)}>
-        <Icon size={19} aria-hidden="true" />{tr(label)}
+        <Icon size={18} aria-hidden="true" />{tr(label)}
       </NavLink>)}
     </nav>
     <main className="phc-main">
@@ -307,5 +406,10 @@ function PhcPreviewShell() {
         <Route path="*" element={<Navigate to={basePath} replace />} />
       </Routes>
     </main>
+    <nav className="stitch-bottom-nav phc-bottom-nav" aria-label={tr('Primary navigation')}>
+      {navigation.slice(0, 4).map(([path, label, Icon]) => <NavLink key={label} end to={path ? `${basePath}/${path}` : basePath}>
+        <Icon size={19} aria-hidden="true" /><span>{tr(label)}</span>
+      </NavLink>)}
+    </nav>
   </div>;
 }

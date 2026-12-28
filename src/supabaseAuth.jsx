@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { API_BASE } from './apiBase';
+import { fetchJsonWithTimeout, isAbortOrTimeoutError } from './apiBase';
 
 export const ADMIN_ROLE = 'admin';
 const AuthContext = createContext(null);
@@ -9,9 +9,17 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, options);
-  const body = await response.json().catch(() => ({}));
+async function request(path, options = {}, timeoutMs = 15000) {
+  let response;
+  let body;
+  try {
+    ({ response, data: body } = await fetchJsonWithTimeout(path, options, timeoutMs));
+  } catch (error) {
+    if (isAbortOrTimeoutError(error)) {
+      throw new Error('The sign-in server timed out. Check that the backend is running and retry.');
+    }
+    throw new Error('The sign-in service is unavailable. Check that the backend is running.');
+  }
   if (!response.ok) {
     if (response.status === 401) throw new Error('Check your staff username and password, then try again.');
     throw new Error(body.detail || 'The sign-in service is unavailable. Check that the backend is running.');
@@ -40,12 +48,31 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
+  const refreshBackendSession = useCallback(async () => {
+    let token = session?.token || '';
+    if (!token) {
+      try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* Storage may be unavailable. */ }
+    }
+    if (!token) return null;
+    try {
+      const { user } = await request('/api/v1/auth/me', { headers: { Authorization: `Bearer ${token}` } }, 10000);
+      if (user) {
+        completeSession(token, user);
+        return token;
+      }
+    } catch {
+      try { localStorage.removeItem(TOKEN_KEY); } catch { /* Storage may be unavailable. */ }
+      setSession(null);
+    }
+    return null;
+  }, [session?.token, completeSession]);
+
   useEffect(() => {
     let active = true;
     let token = '';
     try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* Storage may be unavailable. */ }
     if (!token) {
-      fetch(`${API_BASE}/api/v1/health`).catch(() => {});
+      fetchJsonWithTimeout('/health', { cache: 'no-store' }, 5000).catch(() => {});
       setLoading(false);
       return () => { active = false; };
     }
@@ -100,7 +127,7 @@ export function AuthProvider({ children }) {
 
   return <AuthContext.Provider value={{ session, loading: loading || signingIn, signingIn, signingOut,
     signOutPending: false, authError, clearAuthError: () => setAuthError(''), signInAvailable: true,
-    signIn, signOut, mfa: null, revealMfaSetup: async () => false, verifyMfa: async () => false, cancelMfa: async () => false }}>
+    signIn, signOut, refreshBackendSession, mfa: null, revealMfaSetup: async () => false, verifyMfa: async () => false, cancelMfa: async () => false }}>
     {children}
   </AuthContext.Provider>;
 }

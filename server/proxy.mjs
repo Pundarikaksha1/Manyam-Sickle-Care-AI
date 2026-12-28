@@ -13,12 +13,21 @@ function resolveBackendTarget() {
   return null;
 }
 
+function isProxiedPath(urlPath) {
+  const pathname = urlPath.split('?', 1)[0];
+  return (
+    pathname === '/health' ||
+    pathname === '/model-status' ||
+    pathname.startsWith('/api/v1/')
+  );
+}
+
 export function proxyApiMiddleware() {
   const target = resolveBackendTarget();
   if (!target) {
     return async (req, res, next) => {
       const urlPath = req.url || '/';
-      if (urlPath.startsWith('/api/v1/') && !urlPath.startsWith('/api/v1/auth/')) {
+      if (isProxiedPath(urlPath) && !urlPath.startsWith('/api/v1/auth/')) {
         res.writeHead(503, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
@@ -35,9 +44,17 @@ export function proxyApiMiddleware() {
 
   return async (req, res, next) => {
     const urlPath = req.url || '/';
-    if (!urlPath.startsWith('/api/v1/')) return next();
+    if (!isProxiedPath(urlPath)) return next();
 
     await new Promise(resolve => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+
       const headers = { ...req.headers, host: target.host };
       delete headers['content-length'];
       if (req.headers['content-length'] !== undefined) {
@@ -55,12 +72,22 @@ export function proxyApiMiddleware() {
           timeout: 180_000,
         },
         proxyRes => {
+          // If upstream responds early (e.g. 401/404/413) while upload is streaming,
+          // stop forwarding request chunks to avoid ECONNRESET / WinError 10054.
+          if ((proxyRes.statusCode || 0) >= 400 && !req.readableEnded) {
+            req.unpipe(proxyReq);
+            req.resume();
+          }
           if (!res.headersSent) {
             res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
           }
           proxyRes.pipe(res);
-          proxyRes.on('end', resolve);
-          proxyRes.on('error', resolve);
+          proxyRes.on('end', done);
+          proxyRes.on('error', err => {
+            console.error(`[proxy] Upstream response error for ${req.method} ${urlPath}:`, err.message);
+            if (!res.destroyed) res.end();
+            done();
+          });
         },
       );
 
@@ -68,7 +95,8 @@ export function proxyApiMiddleware() {
         proxyReq.destroy(new Error('Upstream request timed out'));
       });
 
-      proxyReq.on('error', () => {
+      proxyReq.on('error', err => {
+        console.error(`[proxy] Upstream request error for ${req.method} ${urlPath}:`, err.message);
         if (!res.headersSent) {
           res.writeHead(503, {
             'Content-Type': 'application/json; charset=utf-8',
@@ -78,7 +106,12 @@ export function proxyApiMiddleware() {
         } else if (!res.destroyed) {
           res.end();
         }
-        resolve();
+        done();
+      });
+
+      req.on('aborted', () => {
+        if (!proxyReq.destroyed) proxyReq.destroy();
+        done();
       });
 
       req.pipe(proxyReq);

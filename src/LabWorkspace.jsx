@@ -2,9 +2,10 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Camera, CheckCircle2, FileText, FlaskConical, Microscope, Plus, ShieldCheck, UploadCloud } from 'lucide-react';
 import CameraCapture from './CameraCapture';
+import BackendStatusBanner from './BackendStatusBanner';
 import { useApp } from './appContext';
 import { useAuth } from './auth';
-import { API_BASE } from './apiBase';
+import { apiUrl, fetchJsonWithTimeout, fetchWithTimeout, getBackendUnavailableMessage, isAbortOrTimeoutError } from './apiBase';
 import { useI18n } from './i18n';
 import './lab-workspace.css';
 
@@ -139,13 +140,12 @@ function ReportControls({ analysis, sample }) {
   }, [analysis?.analysis_id]);
 
   if (!analysis?.analysis_id) return null;
-  const base = API_BASE;
 
   async function requestReport(reportType) {
     setBusy(reportType);
     setStatusMsg('');
     try {
-      const resp = await fetch(`${base}/api/v1/reports/generate`, {
+      const { response: resp, data } = await fetchJsonWithTimeout('/api/v1/reports/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
@@ -157,15 +157,14 @@ function ReportControls({ analysis, sample }) {
           reviewer_name: reviewerName.trim() || null,
           reviewer_comments: reviewerComments.trim() || null,
         }),
-      });
-      const data = await resp.json().catch(() => ({}));
+      }, 30000);
       if (!resp.ok) throw new Error(data.detail || 'Report generation failed.');
       if (reportType === 'pdf') {
         setPdfReport(data);
         setStatusMsg(data.duplicate_prevented ? 'Existing PDF report loaded.' : 'PDF report generated.');
       } else {
         const link = document.createElement('a');
-        link.href = `${base}${data.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+        link.href = `${apiUrl(data.download_url)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
         link.download = data.filename || `report.${reportType === 'pdf' ? 'pdf' : 'csv'}`;
         document.body.appendChild(link);
         link.click();
@@ -174,7 +173,7 @@ function ReportControls({ analysis, sample }) {
       }
       if (showHistory) await loadHistory();
     } catch (err) {
-      setStatusMsg(err.message || 'Could not generate report.');
+      setStatusMsg(isAbortOrTimeoutError(err) ? 'Report request timed out. Please retry.' : (err.message || 'Could not generate report.'));
     } finally {
       setBusy('');
     }
@@ -182,11 +181,11 @@ function ReportControls({ analysis, sample }) {
 
   async function loadHistory() {
     try {
-      const resp = await fetch(`${base}/api/v1/reports`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok) setHistoryRows(data.reports || []);
-    } catch {
-      // ignore network error in history toggle
+      const { response: resp, data } = await fetchJsonWithTimeout('/api/v1/reports', { headers: token ? { Authorization: `Bearer ${token}` } : {} }, 15000);
+      if (!resp.ok) throw new Error(data.detail || `Could not load report history (HTTP ${resp.status}).`);
+      setHistoryRows(data.reports || []);
+    } catch (err) {
+      setStatusMsg(isAbortOrTimeoutError(err) ? 'Report history request timed out.' : (err.message || 'Could not load report history.'));
     }
   }
 
@@ -204,7 +203,7 @@ function ReportControls({ analysis, sample }) {
     </div>
     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
       <button type="button" className="lab-primary" disabled={!!busy} onClick={() => requestReport('pdf')}>{tr(busy === 'pdf' ? 'Generating PDF…' : 'Generate PDF Report')}</button>
-      {pdfReport && <a className="lab-primary" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={pdfReport.filename}>{tr('Download PDF')}</a>}
+      {pdfReport && <a className="lab-primary" href={`${apiUrl(pdfReport.download_url)}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={pdfReport.filename}>{tr('Download PDF')}</a>}
       <button type="button" className="lab-row-link" disabled={!!busy} onClick={() => requestReport('csv_summary')}>{tr(busy === 'csv_summary' ? 'Exporting…' : 'Export CSV')}</button>
       <button type="button" className="lab-row-link" disabled={!!busy} onClick={() => requestReport('csv_cells')}>{tr(busy === 'csv_cells' ? 'Exporting…' : 'Export Per-Cell CSV')}</button>
       <button type="button" className="lab-row-link" onClick={toggleHistory}>{tr(showHistory ? 'Hide Previous Reports' : 'View Previous Reports')}</button>
@@ -214,7 +213,7 @@ function ReportControls({ analysis, sample }) {
       <p className="lab-muted"><strong>{tr('Saved report history')} ({historyRows.length})</strong></p>
       {!historyRows.length ? <p className="lab-muted">{tr('No reports generated yet.')}</p> : historyRows.slice(0, 8).map(r => (
         <p key={r.report_id} className="lab-muted" style={{ margin: '4px 0', wordBreak: 'break-word' }}>
-          <strong>{r.filename}</strong> ({r.report_type}) · {r.image_name} · <code>{r.analysis_id.slice(0, 8)}</code> · {r.model_version} · <a href={`${base}${r.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={r.filename}>{tr('Download')}</a>
+          <strong>{r.filename}</strong> ({r.report_type}) · {r.image_name} · <code>{r.analysis_id.slice(0, 8)}</code> · {r.model_version} · <a href={`${apiUrl(r.download_url)}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer" download={r.filename}>{tr('Download')}</a>
         </p>
       ))}
     </div>}
@@ -284,20 +283,125 @@ function DemoNote() {
 }
 function SampleTable({ samples, action = false, onReceive }) {
   const { tr } = useI18n();
-  return <div className="lab-table-wrap"><table className="lab-table"><thead><tr><th>{tr('Sample ID')}</th><th>{tr('Patient ID')}</th><th>{tr('Collection date')}</th><th>{tr('Processing status')}</th>{action && <th><span className="sr-only">{tr('Action')}</span></th>}</tr></thead><tbody>{samples.map(sample => <tr key={sample.sampleId}><td data-label={tr('Sample ID')}><strong>{sample.sampleId}</strong></td><td data-label={tr('Patient ID')}>{sample.patientId}</td><td data-label={tr('Collection date')}>{sample.collectionDate}</td><td data-label={tr('Processing status')}><Status tone={sample.submitted ? 'done' : sample.result ? 'ready' : 'neutral'}>{tr(processingStatus(sample))}</Status></td>{action && <td data-label={tr('Action')}>{sample.status === 'Awaiting collection' ? onReceive ? <button type="button" className="lab-row-link" onClick={() => onReceive(sample.sampleId)}>{tr('Mark received')}</button> : null : <Link className="lab-row-link" to={`/analysis?sample=${encodeURIComponent(sample.sampleId)}`}>{tr('Open sample')}<ArrowRight size={16} aria-hidden="true" /></Link>}</td>}</tr>)}</tbody></table></div>;
+  return <div className="lab-table-wrap"><table className="lab-table"><thead><tr><th>{tr('Sample ID')}</th><th>{tr('Patient ID')}</th><th>{tr('Collection date')}</th><th>{tr('Source')}</th><th>{tr('Sample status')}</th>{action && <th>{tr('Action')}</th>}</tr></thead><tbody>{samples.map(sample => <tr key={sample.sampleId}><td data-label={tr('Sample ID')} className="st-mono"><strong>{sample.sampleId}</strong></td><td data-label={tr('Patient ID')} className="st-mono">{sample.patientId}</td><td data-label={tr('Collection date')} className="st-num">{sample.collectionDate}</td><td data-label={tr('Source')}>{tr(sample.source || 'Lab intake')}</td><td data-label={tr('Sample status')}><Status tone={sample.submitted ? 'done' : sample.result ? 'ready' : 'neutral'}>{tr(processingStatus(sample))}</Status></td>{action && <td data-label={tr('Action')}>{sample.status === 'Awaiting collection' ? onReceive ? <button type="button" className="lab-action-btn is-outline" onClick={() => onReceive(sample.sampleId)}>{tr('Mark received')}</button> : null : <Link className="lab-action-btn" to={`/analysis?sample=${encodeURIComponent(sample.sampleId)}`}>{tr('Open Workspace')}</Link>}</td>}</tr>)}</tbody></table></div>;
 }
 
 function Dashboard() {
   const { tr } = useI18n();
-  const { samples } = useLab();
+  const { samples, update } = useLab();
   const recent = [...samples].sort((a, b) => b.collectionDate.localeCompare(a.collectionDate)).slice(0, 5);
+  const active = recent.find(sample => !sample.submitted && sample.status === 'Received') || recent[0] || samples[0];
   const stats = [
-    [FlaskConical, samples.filter(sample => sample.status === 'Received').length, 'Samples received'],
-    [Microscope, samples.filter(sample => sample.status === 'Received' && !sample.analysis).length, 'Pending analysis'],
-    [CheckCircle2, samples.filter(sample => sample.analysis).length, 'Completed screenings'],
-    [FileText, samples.filter(sample => sample.result && !sample.submitted).length, 'Pending reports'],
+    [samples.filter(sample => sample.status === 'Received').length, 'Samples received', 'primary'],
+    [samples.filter(sample => sample.status === 'Awaiting collection').length, 'Verification pending', 'warning'],
+    [samples.filter(sample => !sample.analysis && sample.status === 'Received').length, 'Smear prep pending', 'primary'],
+    [samples.filter(sample => !sample.analysis).length, 'Images awaiting upload', 'primary'],
+    [samples.filter(sample => sample.analysis && !sample.result).length, 'AI processing', 'teal'],
+    [samples.filter(sample => sample.result && !sample.submitted).length, 'Doctor review pending', 'success'],
   ];
-  return <div className="lab-page"><PageHeader eyebrow="LAB TECHNICIAN WORKSPACE" title="Laboratory dashboard" description="Track sample intake, screening previews and reports in one place." /><DemoNote /><section className="lab-stats" aria-label={tr('Laboratory statistics')}>{stats.map(([Icon, value, label]) => <article className="lab-stat" key={label}><span className="lab-stat-icon"><Icon size={21} aria-hidden="true" /></span><strong>{value}</strong><span>{tr(label)}</span></article>)}</section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('Recent samples')}</h2><p>{tr('Processing status for the latest sample records.')}</p></div><Link className="lab-inline-link" to="/samples">{tr('View blood samples')}<ArrowRight size={16} aria-hidden="true" /></Link></div><SampleTable samples={recent} action /></section></div>;
+  const stepDone = active
+    ? [
+        true,
+        active.status === 'Received',
+        Boolean(active.verified || active.analysis || active.result),
+        Boolean(active.analysis),
+        Boolean(active.analysis),
+        Boolean(active.analysis),
+        Boolean(active.submitted),
+      ]
+    : [false, false, false, false, false, false, false];
+  const stepPending = active && !active.submitted && Boolean(active.result);
+  const journeySteps = [
+    '1. Sample Received',
+    '2. Verified',
+    '3. Smear Prepared',
+    '4. Image Uploaded',
+    '5. Quality Approved',
+    '6. AI Analysis Completed',
+    '7. Doctor Review Pending',
+  ];
+  return <div className="lab-page">
+    <header className="lab-heading">
+      <div>
+        <h1>{tr('Laboratory dashboard')}</h1>
+        <p>{tr('Track sample intake, verification, smear preparation, AI screening and reports.')}</p>
+      </div>
+    </header>
+    <section className="lab-stats" aria-label={tr('Laboratory statistics')}>
+      {stats.map(([value, label, tone]) => <article className="lab-stat" key={label}>
+        <span className="lab-stat-label">{tr(label)}</span>
+        <strong className={`st-num is-${value > 0 ? tone : 'primary'}`}>{value}</strong>
+      </article>)}
+    </section>
+
+    {active && <section className="lab-card lab-journey-card" aria-label={tr('Sample journey tracker')}>
+      <div className="lab-journey-head">
+        <h2>{tr('Sample Journey Tracker')} — <span className="st-mono">{active.sampleId}</span></h2>
+        <span className="st-mono lab-muted-inline">{active.patientId}</span>
+      </div>
+      <div className="lab-journey-steps">
+        {journeySteps.map((step, i) => <span key={step} className={`lab-journey-pill${stepDone[i] ? ' is-done' : i === 6 && stepPending ? ' is-pending' : ''}`}>{tr(step)}</span>)}
+      </div>
+      <div className="lab-mobile-cta">
+        <Link className="st-btn-primary" to={`/analysis?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Open Upload & AI Workspace')}</Link>
+      </div>
+    </section>}
+
+    <section className="lab-card lab-desktop-section">
+      <div className="lab-section-heading">
+        <div>
+          <h2>{tr('Incoming Samples')}</h2>
+          <p>{tr('Samples handed over by authorized collectors to Paderu PHC Diagnostic Lab.')}</p>
+        </div>
+        <Link className="lab-inline-link" to="/samples">{tr('View blood samples')}<ArrowRight size={15} aria-hidden="true" /></Link>
+      </div>
+      <SampleTable samples={recent} action />
+    </section>
+
+    {active && <div className="lab-two-col lab-desktop-section">
+      <section className="lab-card">
+        <div className="lab-section-heading">
+          <div>
+            <h2>{tr('Sample Verification')}</h2>
+            <p>{tr('Verify sample identity and label integrity before smear digitization.')}</p>
+          </div>
+          <span className="st-badge st-badge-info st-mono">{active.sampleId}</span>
+        </div>
+        <div className="lab-mini-grid">
+          <div><small>{tr('Patient Identity Match')}</small><strong className="st-mono">{active.patientId}</strong></div>
+          <div><small>{tr('Collection Source')}</small><strong>{tr(active.source)}</strong></div>
+          <div><small>{tr('Collection Date')}</small><strong className="st-num">{active.collectionDate}</strong></div>
+          <div><small>{tr('Current Status')}</small><strong>{tr(active.status)}</strong></div>
+        </div>
+        <div className="lab-verify-actions">
+          <button type="button" className="st-btn-secondary" onClick={() => update(active.sampleId, { status: 'Received', verified: true })}>{tr('Accept Sample')}</button>
+          <Link className="st-btn-outline" to="/samples">{tr('Open Intake Queue')}</Link>
+        </div>
+      </section>
+
+      <section className="lab-card">
+        <div className="lab-section-heading">
+          <div>
+            <h2>{tr('Smear Preparation & AI Triage')}</h2>
+            <p>{tr('Peripheral blood smear staining, slide capture, and research screening.')}</p>
+          </div>
+          <span className={`st-badge ${active.analysis ? 'st-badge-success' : 'st-badge-warning'}`}>{tr(active.analysis ? 'Screened' : 'Ready')}</span>
+        </div>
+        <div className="lab-mini-grid">
+          <div><small>{tr('Sample ID')}</small><strong className="st-mono">{active.sampleId}</strong></div>
+          <div><small>{tr('Lab Result')}</small><strong>{tr(active.result?.test || 'Pending')}</strong></div>
+          <div><small>{tr('AI Screening')}</small><strong>{tr(active.analysis ? 'Complete' : 'Not run')}</strong></div>
+          <div><small>{tr('Doctor Handoff')}</small><strong>{tr(active.submitted ? 'Submitted' : 'Pending')}</strong></div>
+        </div>
+        <div className="lab-verify-actions">
+          <Link className="st-btn-primary" to={`/analysis?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Open Microscopy & AI')}</Link>
+          <Link className="st-btn-outline" to={`/lab-results?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Enter Lab Result')}</Link>
+        </div>
+      </section>
+    </div>}
+
+    <DemoNote />
+  </div>;
 }
 
 function BloodSamples() {
@@ -334,23 +438,41 @@ function Analysis() {
   const sample = samples.find(item => item.sampleId === selectedId) || samples[0];
   const [previews, setPreviews] = useState([]);
   const [message, setMessage] = useState('');
+  const [analysisError, setAnalysisError] = useState('');
+  const [canRetry, setCanRetry] = useState(false);
+  const [backendStatus, setBackendStatus] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [inputMode, setInputMode] = useState('upload');
   const imageJob = useRef(0);
   const analysisJob = useRef(0);
-  useEffect(() => { imageJob.current += 1; analysisJob.current += 1; setRunning(false); setPreviews([]); setMessage(''); }, [selectedId]);
-  useEffect(() => () => { imageJob.current += 1; analysisJob.current += 1; }, []);
+  const inFlightRef = useRef(false);
+  useEffect(() => {
+    imageJob.current += 1;
+    analysisJob.current += 1;
+    inFlightRef.current = false;
+    setRunning(false);
+    setPreviews([]);
+    setMessage('');
+    setAnalysisError('');
+    setCanRetry(false);
+  }, [selectedId]);
+  useEffect(() => () => { imageJob.current += 1; analysisJob.current += 1; inFlightRef.current = false; }, []);
   async function chooseImages(fileList) {
     const job = ++imageJob.current;
     analysisJob.current += 1;
+    inFlightRef.current = false;
     setRunning(false);
     const files = Array.from(fileList || []);
     setMessage('');
+    setAnalysisError('');
+    setCanRetry(false);
     setPreviews([]);
     if (sample) update(sample.sampleId, { analysis: null });
     if (!files.length) return;
     const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/x-ms-bmp', 'image/tiff', 'image/gif']);
     const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp|bmp|tiff?|gif)$/i;
     const valid = files.filter(file => (ALLOWED_IMAGE_TYPES.has((file.type || '').toLowerCase()) || ALLOWED_IMAGE_EXT.test(file.name || '')) && file.size <= 10 * 1024 * 1024);
-    if (!valid.length) { setMessage('Choose JPEG, PNG, WebP, BMP, TIFF, or GIF blood smear images (or paste a screenshot) smaller than 10 MB.'); return; }
+    if (!valid.length) { setAnalysisError('Choose JPEG, PNG, WebP, BMP, TIFF, or GIF blood smear images (or paste a screenshot) smaller than 10 MB.'); return; }
     try {
       const loaded = await Promise.all(valid.map(file => new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -366,42 +488,46 @@ function Analysis() {
       if (job === imageJob.current) {
         setPreviews(loaded);
         if (sample) update(sample.sampleId, { analysis: null });
-        if (valid.length < files.length) setMessage('Some files were skipped (only JPEG/PNG under 10 MB are supported).');
+        if (valid.length < files.length) setMessage('Some files were skipped (only JPEG, PNG, WebP, BMP, TIFF, or GIF images under 10 MB are supported).');
       }
     } catch (error) {
-      if (job === imageJob.current) setMessage(error.message || 'The sample image could not be opened.');
+      if (job === imageJob.current) setAnalysisError(error.message || 'The sample image could not be opened.');
     }
   }
   const preview = previews[0] || null;
   const quality = !preview ? 'Upload an image to check technical quality.' : preview.width >= 640 && preview.height >= 480 ? 'Meets preview resolution guide' : 'Below preview resolution guide';
-  const canRun = sample?.status === 'Received' && previews.length > 0 && !sample.submitted;
-  const [running, setRunning] = useState(false);
-  const [inputMode, setInputMode] = useState('upload');
+  const backendReady = !backendStatus?.checked || (backendStatus.backendOnline && backendStatus.modelsReady);
+  const canRun = sample?.status === 'Received' && previews.length > 0 && !sample.submitted && backendReady;
   function handleCameraConfirm(captured) {
     analysisJob.current += 1;
+    inFlightRef.current = false;
     setRunning(false);
+    setAnalysisError('');
+    setCanRetry(false);
     setMessage('Captured image passed quality checks and is ready for analysis.');
     setPreviews([{ src: captured.src, width: captured.width, height: captured.height, file: captured.file }]);
     if (sample) update(sample.sampleId, { analysis: null });
     setInputMode('upload');
   }
   async function run() {
-    if (!canRun) return;
+    if (!canRun || inFlightRef.current) return;
+    inFlightRef.current = true;
     const requestId = ++analysisJob.current;
     setRunning(true);
     setMessage('');
+    setAnalysisError('');
+    setCanRetry(false);
     try {
-      const base = API_BASE;
-      let accessToken = token || await refreshBackendSession();
-      if (!accessToken) throw new Error('Could not connect your login to the research API. Please sign in again and retry.');
+      let accessToken = token || (typeof refreshBackendSession === 'function' ? await refreshBackendSession() : null);
+      if (!accessToken) throw new Error('Could not verify your login session with the research API. Please sign out, sign in again, and retry.');
       const submitAnalysis = async (path, formBuilder) => {
-        let response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
-        if (response.status === 401) {
+        let response = await fetchWithTimeout(path, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() }, 120000);
+        if (response.status === 401 && typeof refreshBackendSession === 'function') {
           accessToken = await refreshBackendSession();
-          if (accessToken) response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
+          if (accessToken) response = await fetchWithTimeout(path, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() }, 120000);
         } else if (response.status === 502 || response.status === 503) {
-          await new Promise(resolve => setTimeout(resolve, 2500));
-          response = await fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() });
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          response = await fetchWithTimeout(path, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: formBuilder() }, 120000);
         }
         return response;
       };
@@ -426,7 +552,10 @@ function Analysis() {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
-          if (response.status === 502 || response.status === 503 || response.status === 0) throw new Error(result.detail || 'The AI server is waking up or temporarily overloaded. Wait 20 seconds and retry.');
+          if (response.status === 502 || response.status === 503) {
+            setCanRetry(true);
+            throw new Error(result.detail || 'The AI server or model is currently unavailable. Retry in a few seconds.');
+          }
           throw new Error(result.detail || `Research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!hasIntegrityFields(result)) throw new Error('The backend returned an incomplete or invalid model result.');
@@ -439,7 +568,10 @@ function Analysis() {
         batch = await response.json().catch(() => ({}));
         if (!response.ok) {
           if (response.status === 401) throw new Error('Your session expired (the backend restarted). Please sign out and sign in again.');
-          if (response.status === 502 || response.status === 503 || response.status === 0) throw new Error(batch.detail || 'The AI server is waking up or temporarily overloaded. Wait 20 seconds and retry.');
+          if (response.status === 502 || response.status === 503) {
+            setCanRetry(true);
+            throw new Error(batch.detail || 'The AI server or model is currently unavailable. Retry in a few seconds.');
+          }
           throw new Error(batch.detail || `Batch research inference failed (HTTP ${response.status}). Try again.`);
         }
         if (!Array.isArray(batch.results) || batch.results.some(result => !hasIntegrityFields(result))) {
@@ -455,13 +587,20 @@ function Analysis() {
       setMessage(`Analysis completed for ${newResults.length} image${newResults.length === 1 ? '' : 's'}. Results are experimental and require expert review.${skippedMsg}`);
     } catch (error) {
       if (requestId !== analysisJob.current) return;
-      const isLocal = typeof window !== 'undefined' && ['127.0.0.1', 'localhost'].includes(window.location.hostname);
-      const netMsg = isLocal
-        ? 'The research AI backend could not be reached. Start the local backend and try again.'
-        : 'The AI server connection dropped or timed out (Render Free Tier may be waking up or out of memory). Wait 20 seconds and retry.';
-      setMessage(error instanceof TypeError ? netMsg : error.message);
+      if (isAbortOrTimeoutError(error)) {
+        setCanRetry(true);
+        setAnalysisError('The AI screening request timed out. Check backend load and click Retry.');
+      } else if (error instanceof TypeError) {
+        setCanRetry(true);
+        setAnalysisError('The research AI backend could not be reached. Verify the backend is running and click Retry.');
+      } else {
+        setAnalysisError(error.message || 'Research inference failed.');
+      }
     } finally {
-      if (requestId === analysisJob.current) setRunning(false);
+      if (requestId === analysisJob.current) {
+        inFlightRef.current = false;
+        setRunning(false);
+      }
     }
   }
   function handlePaste(event) {
@@ -483,7 +622,8 @@ function Analysis() {
   }
   const history = Array.isArray(sample?.analysisHistory) ? sample.analysisHistory : [];
   const activeAnalysis = sample?.analysis && !sample.analysis.demo ? sample.analysis : null;
-  return <div className="lab-page" onPaste={handlePaste}><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG, PNG, WebP, BMP, TIFF, GIF or paste screenshot (Ctrl+V) · up to 10 MB each')}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.gif" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button><p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
+  const unavailableMsg = backendStatus?.checked && !backendReady ? getBackendUnavailableMessage(backendStatus) : '';
+  return <div className="lab-page" onPaste={handlePaste}><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><BackendStatusBanner onStatusChange={setBackendStatus} /><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG, PNG, WebP, BMP, TIFF, GIF or paste screenshot (Ctrl+V) · up to 10 MB each')}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.gif" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button>{canRetry && !running && <button type="button" className="lab-row-link" onClick={run} disabled={!canRun}>{tr('Retry analysis')}</button>}</div>{sample?.submitted && <p className="lab-muted" role="note" style={{ marginTop: '8px' }}>{tr('This sample has already been submitted to a doctor. Select an unsubmitted sample (e.g. LAB-2401) to run research analysis.')}</p>}{unavailableMsg && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{unavailableMsg}</p>}{analysisError && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{tr(analysisError)}</p>}<p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.morphology_counts?.Elongated ?? 0} / Abnormal:{item.morphology_counts?.Other ?? 0}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
 }
 
 function LabResults() {

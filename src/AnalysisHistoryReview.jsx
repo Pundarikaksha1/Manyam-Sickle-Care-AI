@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, Search, ShieldCheck } from 'lucide-react';
 import { useAuth } from './auth';
-import { API_BASE } from './apiBase';
+import { apiUrl, fetchJsonWithTimeout, isAbortOrTimeoutError } from './apiBase';
 import { useI18n } from './i18n';
+import BackendStatusBanner from './BackendStatusBanner';
 import './lab-workspace.css';
 
 export default function AnalysisHistoryReview() {
@@ -15,7 +16,6 @@ export default function AnalysisHistoryReview() {
   const token = session?.token || '';
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const roleLabel = activeRole === 'doctor' ? 'Doctor Review Workspace' : 'Lab Technician Review Workspace';
-  const base = API_BASE;
 
   const [q, setQ] = useState('');
   const [patientFilter, setPatientFilter] = useState('');
@@ -31,6 +31,7 @@ export default function AnalysisHistoryReview() {
 
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   const [reviewerName, setReviewerName] = useState(role?.person || '');
   const [nextStatus, setNextStatus] = useState('Reviewed - Confirmed');
@@ -52,35 +53,43 @@ export default function AnalysisHistoryReview() {
       if (reviewStatus !== 'All') qs.set('review_status', reviewStatus);
       if (dateFrom) qs.set('date_from', dateFrom);
       if (dateTo) qs.set('date_to', dateTo);
-      const resp = await fetch(`${base}/api/v1/analyses?${qs.toString()}`, {
+      const { response: resp, data } = await fetchJsonWithTimeout(`/api/v1/analyses?${qs.toString()}`, {
         headers: authHeaders,
-      });
-      const data = await resp.json().catch(() => ({}));
+      }, 15000);
       if (!resp.ok) throw new Error(data.detail || 'Could not load analysis history.');
       setRows(data.analyses || []);
     } catch (err) {
-      setListError(err instanceof TypeError ? 'Backend unreachable. Start the local backend server.' : err.message);
+      if (isAbortOrTimeoutError(err)) {
+        setListError('Request timed out while loading analysis history. Please retry.');
+      } else {
+        setListError(err instanceof TypeError ? 'Backend unreachable. Start the local backend server and retry.' : err.message);
+      }
     } finally {
       setLoadingList(false);
     }
   }
 
   async function fetchDetail(id) {
-    if (!id) { setDetail(null); return; }
+    if (!id) { setDetail(null); setDetailError(''); return; }
     setLoadingDetail(true);
+    setDetailError('');
     setReviewMsg('');
     setPdfMsg('');
     setCorrections({});
     try {
-      const resp = await fetch(`${base}/api/v1/analyses/${encodeURIComponent(id)}`, {
+      const { response: resp, data } = await fetchJsonWithTimeout(`/api/v1/analyses/${encodeURIComponent(id)}`, {
         headers: authHeaders,
-      });
-      const data = await resp.json().catch(() => ({}));
+      }, 15000);
       if (!resp.ok) throw new Error(data.detail || 'Could not load analysis details.');
       setDetail(data);
       setNextStatus(data.review_status === 'Pending Expert Review' ? 'Reviewed - Confirmed' : data.review_status);
     } catch (err) {
-      setReviewMsg(err.message);
+      setDetail(null);
+      if (isAbortOrTimeoutError(err)) {
+        setDetailError('Request timed out while loading analysis details. Please retry.');
+      } else {
+        setDetailError(err instanceof TypeError ? 'Backend unreachable. Start the local backend server and retry.' : err.message);
+      }
     } finally {
       setLoadingDetail(false);
     }
@@ -94,7 +103,7 @@ export default function AnalysisHistoryReview() {
     setSubmitting(true);
     setReviewMsg('');
     try {
-      const resp = await fetch(`${base}/api/v1/analyses/${encodeURIComponent(detail.analysis_id)}/review`, {
+      const { response: resp, data } = await fetchJsonWithTimeout(`/api/v1/analyses/${encodeURIComponent(detail.analysis_id)}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
@@ -105,8 +114,7 @@ export default function AnalysisHistoryReview() {
           comment_text: commentVal || null,
           cell_corrections: cellCorrections,
         }),
-      });
-      const data = await resp.json().catch(() => ({}));
+      }, 15000);
       if (!resp.ok) throw new Error(data.detail || 'Failed to save human review.');
       setCommentText('');
       setReviewMsg('Human review saved. Original AI predictions remain preserved.');
@@ -135,7 +143,7 @@ export default function AnalysisHistoryReview() {
     if (!detail) return;
     setPdfMsg('');
     try {
-      const resp = await fetch(`${base}/api/v1/reports/generate`, {
+      const { response: resp, data } = await fetchJsonWithTimeout('/api/v1/reports/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
@@ -146,8 +154,7 @@ export default function AnalysisHistoryReview() {
           human_review_status: detail.review_status,
           reviewer_name: reviewerName.trim() || null,
         }),
-      });
-      const data = await resp.json().catch(() => ({}));
+      }, 30000);
       if (!resp.ok) throw new Error(data.detail || 'PDF generation failed.');
       setPdfMsg('PDF report ready.');
       await fetchDetail(detail.analysis_id);
@@ -173,8 +180,8 @@ export default function AnalysisHistoryReview() {
   const policyDetail = policyActive
     ? (payload.screening_result || payload.decision_policy?.rule || 'Active decision policy applied.')
     : 'CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.';
-  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && (resultTone === 'positive' || (counts.Elongated ?? 0) > 0));
   const counts = payload.morphology_counts || {};
+  const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && (resultTone === 'positive' || (counts.Elongated ?? 0) > 0));
   const pdfReport = (detail?.reports || []).find(r => r.report_type === 'pdf');
   const sortedRows = sortMode === 'priority'
     ? [...rows].sort((a, b) => {
@@ -203,6 +210,7 @@ export default function AnalysisHistoryReview() {
         <ShieldCheck size={17} aria-hidden="true" />
         {tr('Role-based access active. Human reviews are stored separately from original CNN predictions and are not a laboratory-confirmed diagnosis.')}
       </div>
+      <BackendStatusBanner compact />
 
       {!selectedId ? (
         <section className="lab-card" aria-label={tr('Analysis history filters and table')}>
@@ -240,7 +248,7 @@ export default function AnalysisHistoryReview() {
             <button type="button" className="lab-primary" onClick={fetchHistory}><Search size={16} />{tr('Search')}</button>
           </div>
 
-          {listError && <p className="lab-warning">{tr(listError)}</p>}
+          {listError && <div className="lab-warning" role="alert">{tr(listError)} <button type="button" className="lab-row-link" style={{ marginLeft: '8px' }} onClick={fetchHistory}>{tr('Retry')}</button></div>}
           {loadingList ? <p className="lab-muted">{tr('Loading analysis history…')}</p> : !rows.length ? (
             <p className="lab-empty">{tr('No matching analysis records found.')}</p>
           ) : (
@@ -281,7 +289,7 @@ export default function AnalysisHistoryReview() {
                         <td data-label={tr('Actions')}>
                           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             <button type="button" className="lab-row-link" onClick={() => setParams({ id: row.analysis_id })}>{tr('View & Review')}</button>
-                            {pdf && <a className="lab-row-link" href={`${base}${pdf.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer"><Download size={14} />{tr('PDF')}</a>}
+                            {pdf && <a className="lab-row-link" href={`${apiUrl(pdf.download_url)}${token ? `?token=${encodeURIComponent(token)}` : ''}`} target="_blank" rel="noreferrer"><Download size={14} />{tr('PDF')}</a>}
                           </div>
                         </td>
                       </tr>
@@ -302,7 +310,14 @@ export default function AnalysisHistoryReview() {
             <button type="button" className="lab-row-link" onClick={() => setParams({})}><ArrowLeft size={15} />{tr('All history')}</button>
           </div>
 
-          {loadingDetail || !detail ? <p className="lab-muted">{tr('Loading analysis details…')}</p> : (
+          {loadingDetail ? <p className="lab-muted">{tr('Loading analysis details…')}</p> : detailError ? (
+            <div className="lab-warning" role="alert">
+              {tr(detailError)}{' '}
+              <button type="button" className="lab-row-link" style={{ marginLeft: '8px' }} onClick={() => fetchDetail(selectedId)}>{tr('Retry')}</button>
+            </div>
+          ) : !detail ? (
+            <p className="lab-empty">{tr('Analysis record unavailable.')}</p>
+          ) : (
             <div className="lab-two-col">
               <div>
                 <div className={`lab-result-box ${resultTone}`}>
@@ -364,7 +379,7 @@ export default function AnalysisHistoryReview() {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
-                  {pdfReport && <a className="lab-primary" href={`${base}${pdfReport.download_url}${token ? `?token=${encodeURIComponent(token)}` : ''}`}><Download size={16} />{tr('Download report')}</a>}
+                  {pdfReport && <a className="lab-primary" href={`${apiUrl(pdfReport.download_url)}${token ? `?token=${encodeURIComponent(token)}` : ''}`}><Download size={16} />{tr('Download report')}</a>}
                   <button type="button" className="lab-row-link" onClick={ensurePdf}><FileText size={16} />{tr(pdfReport ? 'Generate PDF Again' : 'Generate PDF Report')}</button>
                   {pdfMsg && <span className="lab-muted">{tr(pdfMsg)}</span>}
                 </div>
