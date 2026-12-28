@@ -96,3 +96,12 @@
   .col-form-grid,.col-label-sheet{grid-template-columns:1fr}
   .col-page{gap:14px}
 }
+.col-empty{font-size:.85rem;line-height:1.55;color:#4b6358}
+.col-empty strong{color:var(--col-green)}
+.col-empty p{margin:6px 0 14px}
+.col-task-list{list-style:none;margin:0;padding:0}
+.col-task-list li{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #e2e8f0;flex-wrap:wrap}
+.col-task-list li>span:first-child{flex:1;min-width:180px}
+.col-task-list strong,.col-task-list small{display:block}
+.col-task-list strong{font-size:.87rem}
+.col-task-list small{font-size:.75rem;color:var(--col-muted);margin-top:3px}

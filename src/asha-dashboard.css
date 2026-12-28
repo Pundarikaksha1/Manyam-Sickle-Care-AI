@@ -66,6 +66,23 @@
 .asha-active-tasks li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #e8efe9}
 .asha-active-tasks strong,.asha-active-tasks small{display:block}
 .asha-active-tasks strong{font-size:.83rem}
+.asha-assignment{margin-bottom:28px}
+.asha-assign-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.asha-assign-form label{display:grid;gap:4px;font-size:.78rem;font-weight:600;min-width:0;max-width:100%}
+.asha-assign-form select{max-width:100%}
+.asha-flow{display:flex;flex-wrap:wrap;gap:8px 22px;list-style:none;margin:0 0 18px;padding:0;font-size:.78rem;font-weight:600;color:#486255}
+.asha-flow li{display:flex;align-items:center;gap:7px}
+.asha-flow b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--asha-soft);color:var(--asha-forest);font-size:.7rem}
+.asha-assign-message{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;padding:11px 13px;border-radius:9px;font-size:.8rem;line-height:1.5}
+.asha-assign-message.success{background:#e7f4eb;color:#20643e}
+.asha-assign-message.error{background:#fdf0ee;color:#8c2f22}
+.asha-assign-message button{background:transparent;color:inherit;font-weight:700;text-decoration:underline;white-space:nowrap}
+.asha-assignment .asha-empty a{color:var(--asha-forest);font-weight:700;text-decoration:underline}
+.asha-task-progress{display:flex;align-items:center;gap:12px}
+.asha-task-bar{display:flex;gap:3px}
+.asha-task-bar i{width:20px;height:5px;border-radius:3px;background:#dce8df}
+.asha-task-bar i.done{background:var(--asha-forest)}
+@media(max-width:720px){.asha-active-tasks li{align-items:flex-start;flex-direction:column}.asha-assign-form label,.asha-assign-form select{width:100%}}
 .asha-active-tasks small{font-size:.72rem;color:var(--asha-muted);margin-top:3px}
 @media(max-width:950px){.asha-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.asha-workspace .page{padding:24px 16px}.asha-workspace .topbar .language{display:inline-flex}.asha-workspace .topbar .language select{max-width:86px;font-size:.76rem}.asha-workspace .breadcrumb{font-size:.72rem}.asha-heading{align-items:stretch;flex-direction:column;gap:16px}.asha-primary{width:100%}.asha-stats{gap:10px;margin-bottom:20px}.asha-stat{min-height:132px;padding:14px}.asha-stat strong{font-size:1.55rem}.asha-stat>span:last-child{font-size:.76rem}.asha-panel{padding:18px 15px}.asha-panel-heading{align-items:flex-start;flex-direction:column;gap:9px}.asha-record{grid-template-columns:minmax(0,1fr) 18px;gap:6px}.asha-record .asha-status{grid-column:1;grid-row:2;margin-left:47px;max-width:none;width:max-content}.asha-record>svg{grid-column:2;grid-row:1/3}.asha-detail dl{grid-template-columns:1fr 1fr}}

@@ -57,6 +57,10 @@ function statusBadgeClass(status) {
   return 'col-badge';
 }
 
+const REFRESH_MS = 15000;
+const LIVE_VIEWS = ['dashboard', 'patients', 'collect'];
+const isOpenTask = task => ['ASSIGNED', 'IDENTITY_VERIFIED'].includes(task.collection_status);
+
 function localDateTimeNow() {
   const d = new Date();
   const off = d.getTimezoneOffset() * 60000;
@@ -78,6 +82,8 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
   const [params] = useSearchParams();
 
   const [loading, setLoading] = useState(false);
+  const [loadedView, setLoadedView] = useState('');
+  const [refreshTick, setRefreshTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [dashboard, setDashboard] = useState({
     counts: {
@@ -158,21 +164,32 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
     return data;
   }
 
+  // Pick up tasks assigned by ASHA workers while the page is open.
+  useEffect(() => {
+    if (!token || !LIVE_VIEWS.includes(view)) return;
+    const timer = setInterval(() => { if (!document.hidden) setRefreshTick(tick => tick + 1); }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [token, view]);
+
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    setLoading(true);
-    setErrorMsg('');
+    if (loadedView !== view) {
+      setLoading(true);
+      setErrorMsg('');
+    }
 
     const load = async () => {
       try {
         if (view === 'dashboard') {
-          const [dash, notif] = await Promise.all([
+          const [dash, notif, tasks] = await Promise.all([
             apiGet('/api/v1/collector/dashboard'),
             apiGet('/api/v1/collector/notifications'),
+            apiGet('/api/v1/collector/assigned-patients'),
           ]);
           if (!alive) return;
           setDashboard(dash);
+          setPatients(tasks.patients || []);
           setUnreadCount(notif.unread_count || 0);
         } else if (view === 'patients') {
           const qs = new URLSearchParams();
@@ -186,9 +203,10 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
           if (!alive) return;
           const rows = res.patients || [];
           setPatients(rows);
-          const paramAsg = params.get('assignment');
-          const targetId = paramAsg || selectedAssignmentId || rows.find(r => ['ASSIGNED', 'IDENTITY_VERIFIED'].includes(r.collection_status))?.assignment_id || '';
-          if (targetId && targetId !== selectedAssignmentId) setSelectedAssignmentId(targetId);
+          const open = rows.filter(isOpenTask);
+          const has = id => open.some(r => r.assignment_id === id);
+          const requested = params.get('assignment');
+          setSelectedAssignmentId(cur => (savedSample || has(cur)) ? cur : has(requested) ? requested : open[0]?.assignment_id || '');
         } else if (view === 'identification') {
           const hist = await apiGet('/api/v1/collector/history?page=1&page_size=50');
           if (!alive) return;
@@ -224,6 +242,7 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
           const prof = await apiGet('/api/v1/collector/profile');
           if (alive) setProfile(prof.profile);
         }
+        if (alive) { setErrorMsg(''); setLoadedView(view); }
       } catch (err) {
         if (alive) setErrorMsg(err.message || 'Could not load collector data.');
       } finally {
@@ -232,7 +251,7 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
     };
     load();
     return () => { alive = false; };
-  }, [token, view, patientSearch, patientStatusFilter, patientPriorityFilter, histQuery, histStatus, histVillage, histPage]);
+  }, [token, view, patientSearch, patientStatusFilter, patientPriorityFilter, histQuery, histStatus, histVillage, histPage, refreshTick]);
 
   useEffect(() => {
     if (!token || view !== 'identification' || !identSampleId) return;
@@ -263,6 +282,40 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
       setCollectionLocation(`${activeAssignment.village} · ${activeAssignment.phc_name}`);
     }
   }, [activeAssignment?.assignment_id]);
+
+  function resetWizard(assignmentId = '') {
+    setSelectedAssignmentId(assignmentId);
+    setSavedSample(null);
+    setWizardStep(0);
+    setWizardMsg('');
+    setConsentConfirmedCheck(false);
+    setAssignmentConfirmedCheck(false);
+    setCollectionTimestamp(localDateTimeNow());
+    setCollectionLocation('');
+    setCollectorNotes('');
+    setGeneratedSampleId('');
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  function startCollection(assignmentId) {
+    if (savedSample || assignmentId !== selectedAssignmentId) resetWizard(assignmentId);
+    navigate(`/collect?assignment=${encodeURIComponent(assignmentId)}`);
+  }
+
+  // The workspace stays mounted between pages: clear a finished collection on
+  // leaving so the next visit starts with the next task.
+  useEffect(() => {
+    if (view !== 'collect' && savedSample) resetWizard();
+  }, [view]);
+
+  const openTasks = patients.filter(isOpenTask);
+  const noTasks = loadedView !== view ? (!errorMsg && <p className="col-empty">{tr('Loading live records…')}</p>) : (
+    <div className="col-empty">
+      <strong>{tr('No collection tasks are assigned to you yet.')}</strong>
+      <p>{tr('You are signed in as')} <b>{session?.fullName} ({session?.staffId})</b>. {tr('Ask the ASHA worker to open Assign Sample Collection Task on their dashboard and choose this name. New tasks appear here automatically.')}</p>
+      <button type="button" className="col-btn col-btn-secondary" onClick={() => setRefreshTick(tick => tick + 1)}>{tr('Check again')}</button>
+    </div>
+  );
 
   async function handleVerifyIdentityStep() {
     if (!activeAssignment) return;
@@ -305,6 +358,7 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
         idempotency_key: idempotencyKey,
       });
       setSavedSample(res.sample);
+      setPatients(old => old.map(p => p.assignment_id === activeAssignment.assignment_id ? { ...p, collection_status: 'COLLECTED', sample_id: res.sample.sample_id } : p));
       setWizardStep(8);
       setWizardMsg(res.sample.duplicate_prevented ? 'Existing collection record returned (duplicate prevented).' : `Collection ${res.sample.sample_id} saved.`);
     } catch (err) {
@@ -387,6 +441,24 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
           ))}
         </section>
 
+        <section className="col-card" style={{ marginBottom: '18px' }} aria-label={tr('Tasks waiting for collection')}>
+          <div className="col-card-head">
+            <div>
+              <h2>{tr('Tasks waiting for collection')}</h2>
+              <p>{tr('Patients assigned to you by ASHA workers and PHC staff.')}</p>
+            </div>
+          </div>
+          {openTasks.length === 0 ? noTasks : (
+            <ul className="col-task-list">{openTasks.map(task => (
+              <li key={task.assignment_id}>
+                <span><strong>{task.patient_name} · {task.patient_id}</strong><small>{task.village} · {task.phc_name} · {tr('Assigned')} {task.assigned_date}</small></span>
+                <span className={statusBadgeClass(task.priority)}>{task.priority}</span>
+                <button type="button" className="col-btn" onClick={() => startCollection(task.assignment_id)}>{tr('Collect Sample')}</button>
+              </li>
+            ))}</ul>
+          )}
+        </section>
+
         <section className="col-card">
           <div className="col-card-head">
             <div>
@@ -458,7 +530,7 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
             </select>
           </div>
 
-          {patients.length === 0 ? (
+          {patients.length === 0 && !patientSearch.trim() && patientStatusFilter === 'ALL' && patientPriorityFilter === 'ALL' ? noTasks : patients.length === 0 ? (
             <p style={{ color: '#4b6358', fontSize: '.85rem' }}>{tr('No assigned patients found matching these criteria.')}</p>
           ) : (
             <div className="col-table-wrap">
@@ -488,11 +560,11 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
                       <td>{p.assigned_date}</td>
                       <td><span className={statusBadgeClass(p.priority)}>{p.priority}</span></td>
                       <td>
-                        {['ASSIGNED', 'IDENTITY_VERIFIED'].includes(p.collection_status) ? (
+                        {isOpenTask(p) ? (
                           <button
                             type="button"
                             className="col-btn"
-                            onClick={() => { setSelectedAssignmentId(p.assignment_id); navigate(`/collect?assignment=${encodeURIComponent(p.assignment_id)}`); }}
+                            onClick={() => startCollection(p.assignment_id)}
                           >
                             {tr('Collect Sample')}
                           </button>
@@ -514,7 +586,6 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
   }
 
   if (view === 'collect') {
-    const collectable = patients.filter(p => ['ASSIGNED', 'IDENTITY_VERIFIED'].includes(p.collection_status));
     return (
       <div className="col-page">
         <header className="col-header">
@@ -538,30 +609,18 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
         {wizardMsg && <div className={savedSample ? 'col-info-box' : 'col-alert-box'} role="status"><span>{wizardMsg}</span></div>}
 
         <section className="col-card">
-          {collectable.length === 0 && !savedSample ? (
-            <p style={{ color: '#4b6358', fontSize: '.85rem' }}>
-              {tr('No pending assigned collections are available. Visit Assigned Patients once an ASHA worker assigns a consented patient.')}
-            </p>
-          ) : (
+          {openTasks.length === 0 && !savedSample ? noTasks : (
             <>
               <div style={{ marginBottom: '16px' }}>
                 <label className="col-field">
                   <span>{tr('Assigned Collection Task')}</span>
                   <select
                     value={selectedAssignmentId}
-                    onChange={e => {
-                      setSelectedAssignmentId(e.target.value);
-                      setSavedSample(null);
-                      setWizardStep(0);
-                      setConsentConfirmedCheck(false);
-                      setAssignmentConfirmedCheck(false);
-                      setGeneratedSampleId('');
-                      setIdempotencyKey(crypto.randomUUID());
-                    }}
+                    onChange={e => resetWizard(e.target.value)}
                     disabled={Boolean(savedSample)}
                   >
                     <option value="">{tr('Select assigned patient task…')}</option>
-                    {collectable.map(p => (
+                    {openTasks.map(p => (
                       <option key={p.assignment_id} value={p.assignment_id}>
                         {p.patient_id} · {p.patient_name} ({p.village}) · {p.collection_status}
                       </option>
@@ -783,6 +842,7 @@ export default function CollectorWorkspace({ view = 'dashboard' }) {
                       <Printer size={16} aria-hidden="true" />
                       {tr('Print Label')}
                     </button>
+                    {openTasks.length > 0 && <button type="button" className="col-btn col-btn-secondary" onClick={() => startCollection(openTasks[0].assignment_id)}>{tr('Start next collection')}</button>}
                   </div>
                 </div>
               )}
