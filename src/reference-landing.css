@@ -102,6 +102,7 @@
 .launch-trust>i{height:23px;width:1px;background:#4a7d9c6b;margin:0 12px}
 .launch-trust>svg{color:#12e3cd;stroke:#003d43;flex-shrink:0}
 .launch-sound-toggle{display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:8px 14px;border-radius:999px;border:1px solid #358c9b66;background:linear-gradient(100deg,#082336b8,#041624cc);color:#b9e5ec;font-size:12px;font-weight:500;line-height:1.2;backdrop-filter:blur(8px);transition:border-color .2s,color .2s,background .2s}
+.launch-media-buttons{display:flex;flex-wrap:wrap;gap:0 10px}
 .launch-sound-toggle:hover{border-color:#15e3cb99;color:#edfffd}
 .launch-sound-toggle.is-playing{border-color:#15e3cbaa;background:linear-gradient(100deg,#0a3d49cc,#062235d9);color:#e9fffb;box-shadow:0 0 14px #0de3cf2b}
 .launch-sound-toggle svg{color:#12e3cd;flex-shrink:0}

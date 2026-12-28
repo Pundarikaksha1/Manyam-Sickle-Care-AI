@@ -1,0 +1,8 @@
+.site-intro{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;overflow:hidden;background:linear-gradient(#666e73,#81898f);opacity:1;transition:opacity .5s ease}
+.site-intro.leaving{opacity:0;pointer-events:none}
+.site-intro video{width:100%;height:100%;object-fit:cover}
+.site-intro button{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));min-height:44px;padding:10px 20px;border-radius:999px;border:1px solid #ffffff80;background:#0b2b20cc;color:#fff;font-size:.88rem;font-weight:600;cursor:pointer}
+.site-intro button:hover{background:#0b2b20}
+.site-intro button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* Narrow screens would crop the logo: show the full frame with soft edges. */
+@media(max-aspect-ratio:4/3){.site-intro video{height:auto;object-fit:contain;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}}

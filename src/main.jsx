@@ -27,6 +27,7 @@ const HealthKiosk=React.lazy(()=>import('./community/Kiosk'));
 import PhcPreview, { PhcProvider, PhcWorkspace } from './PhcPreview';
 
 import Brand from './Brand';
+import SiteIntro from './SiteIntro';
 import AshaDashboard from './AshaDashboard';
 import LabWorkspace, { LabProvider } from './LabWorkspace';
 import DoctorWorkspace, { DoctorProvider } from './DoctorWorkspace';
@@ -629,4 +630,4 @@ function Preferences() {
         }}>{translateUI("Clear local draft")}</Button><p className="muted">{translateUI("Audit preview: Active session opened · Display preferences updated. Server authentication, encryption and audit services are not connected.")}</p></Card></div></>;
 }
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
-createRoot(document.getElementById('root')).render(<LocaleProvider><AuthProvider><CommunityProvider><AccessibilityProvider><App /></AccessibilityProvider></CommunityProvider></AuthProvider></LocaleProvider>);
+createRoot(document.getElementById('root')).render(<LocaleProvider><AuthProvider><CommunityProvider><AccessibilityProvider><App /></AccessibilityProvider></CommunityProvider></AuthProvider><SiteIntro /></LocaleProvider>);

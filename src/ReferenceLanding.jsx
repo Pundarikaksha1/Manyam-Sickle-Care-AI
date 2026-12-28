@@ -1,12 +1,13 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {Activity,ArrowRight,ArrowUpRight,Heart,HeartPulse,Home,MapPin,Menu,Moon,Mouse,Play,ShieldCheck,Sun,UserRound,Users,Volume2,VolumeX,X,Zap} from 'lucide-react';
+import {Activity,ArrowRight,ArrowUpRight,Clapperboard,Heart,HeartPulse,Home,MapPin,Menu,Moon,Mouse,Play,ShieldCheck,Sun,UserRound,Users,Volume2,VolumeX,X,Zap} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
 import {useApp} from './appContext';
+import {playIntro} from './SiteIntro';
 import './reference-landing.css';
 
 const telugu={
-  'Home':'హోమ్','About':'మా గురించి','Care That Reaches Every Community':'ప్రతి సమాజానికీ చేరువయ్యే సంరక్షణ',
+  'Watch text reveal':'టెక్స్ట్ రివీల్ చూడండి','Home':'హోమ్','About':'మా గురించి','Care That Reaches Every Community':'ప్రతి సమాజానికీ చేరువయ్యే సంరక్షణ',
   'Built for Tribal Families':'గిరిజన కుటుంబాల కోసం','Privacy First':'గోప్యతకు ప్రాధాన్యం',
   'For Tribal Communities':'గిరిజన సమాజాల కోసం','Healthcare within reach for every family.':'ప్రతి కుటుంబానికి అందుబాటులో ఆరోగ్య సంరక్షణ.',
   'AI-Powered Insights':'AI ఆధారిత అవగాహన','Reviewed reports. Clearer next steps.':'పరిశీలించిన నివేదికలు. స్పష్టమైన తదుపరి చర్యలు.',
@@ -257,7 +258,8 @@ export default function ReferenceLanding({children}){
         <h1 aria-label={lang==='te'?'ముందస్తు పరీక్ష. మెరుగైన జీవితం.':'Early detection. Better lives.'}>{lang==='te'?<><span>ముందస్తు పరీక్ష.</span><span><em>మెరుగైన</em> జీవితం.</span></>:<><span>Early Detection.</span><span><em>Better</em> Lives.</span></>}</h1>
         <p className="launch-description">{lang==='te'?'గిరిజన సమాజాల ఆరోగ్యానికి తోడ్పాటు. ముందస్తు స్క్రీనింగ్, సకాలంలో సంరక్షణ.':<>Bringing the power of early screening and<br className="desktop-line"/> connected care to the heart of our tribal communities.</>}</p>
         <div className="launch-actions"><Link to="/screening" className="launch-primary"><Activity size={23}/>{t('Start screening')}<ArrowRight size={18}/></Link><Link to="/dashboard" className="launch-secondary"><span><Play size={13} fill="currentColor"/></span>{t('Explore dashboard')}<ArrowUpRight size={17}/></Link></div>
-        <button type="button" className={`launch-sound-toggle${soundState==='playing'?' is-playing':''}`} onClick={toggleSound} aria-pressed={soundState==='playing'} aria-label={t(soundState==='playing'?'Mute heartbeat sound':'Play heartbeat sound')}>{soundState==='playing'?<Volume2 size={15} aria-hidden="true"/>:<VolumeX size={15} aria-hidden="true"/>}<span>{t(soundState==='playing'?'Heartbeat sound on':soundState==='muted'?'Heartbeat sound off':'Tap to enable heartbeat sound')}</span></button>
+        <div className="launch-media-buttons"><button type="button" className={`launch-sound-toggle${soundState==='playing'?' is-playing':''}`} onClick={toggleSound} aria-pressed={soundState==='playing'} aria-label={t(soundState==='playing'?'Mute heartbeat sound':'Play heartbeat sound')}>{soundState==='playing'?<Volume2 size={15} aria-hidden="true"/>:<VolumeX size={15} aria-hidden="true"/>}<span>{t(soundState==='playing'?'Heartbeat sound on':soundState==='muted'?'Heartbeat sound off':'Tap to enable heartbeat sound')}</span></button>
+        <button type="button" className="launch-sound-toggle launch-intro-button" onClick={playIntro}><Clapperboard size={15} aria-hidden="true"/><span>{t('Watch text reveal')}</span></button></div>
       </div>
       <div className="launch-features">{features.map(({Icon,title,text,path})=><Link key={path} to={path} className="launch-feature"><span className="launch-feature-icon"><Icon size={43} strokeWidth={1.6}/></span><span className="launch-feature-copy"><strong>{t(title)}</strong><span>{t(text)}</span></span><span className="launch-feature-link"><ArrowRight size={16}/></span></Link>)}</div>
       <div className="launch-care-frame"><div className="launch-care-photo"><img src="/landing/community-care.webp" alt={t('Illustrative care photography')}/></div></div>
