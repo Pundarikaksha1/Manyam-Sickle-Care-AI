@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CalendarDays, ClipboardList, HeartHandshake, Plus, Search, Users } from 'lucide-react';
 import { useApp } from './appContext';
+import { useAuth } from './auth';
+import { fetchJsonWithTimeout } from './apiBase';
 import { useI18n } from './i18n';
 import './asha-dashboard.css';
 
@@ -39,10 +41,51 @@ function PatientDetail({ patient, onClose, tr }) {
 
 export default function AshaDashboard({ view = 'overview' }) {
   const { records } = useApp();
+  const { session } = useAuth();
   const { tr } = useI18n();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
+  const [wfPatients, setWfPatients] = useState([]);
+  const [collectors, setCollectors] = useState([]);
+  const [assignPatientId, setAssignPatientId] = useState('');
+  const [assignCollectorId, setAssignCollectorId] = useState('');
+  const [assignPriority, setAssignPriority] = useState('ROUTINE');
+  const [assignStatusMsg, setAssignStatusMsg] = useState('');
+  useEffect(() => {
+    if (!session?.token || (view !== 'overview' && view !== 'patients')) return;
+    let alive = true;
+    const headers = { Authorization: `Bearer ${session.token}` };
+    Promise.all([
+      fetchJsonWithTimeout('/api/v1/workflow/patients', { headers }, 8000),
+      fetchJsonWithTimeout('/api/v1/workflow/references', { headers }, 8000),
+    ]).then(([pRes, rRes]) => {
+      if (!alive) return;
+      const pts = pRes.data?.patients || [];
+      const cols = rRes.data?.collectors || [];
+      setWfPatients(pts);
+      setCollectors(cols);
+      if (pts[0]?.patient_id) setAssignPatientId(cur => cur || pts[0].patient_id);
+      if (cols[0]?.user_id) setAssignCollectorId(cur => cur || cols[0].user_id);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [session?.token, view]);
+  async function handleAssignCollector(event) {
+    event.preventDefault();
+    if (!session?.token || !assignPatientId || !assignCollectorId) return;
+    setAssignStatusMsg('');
+    try {
+      const { response, data } = await fetchJsonWithTimeout('/api/v1/workflow/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+        body: JSON.stringify({ patient_id: assignPatientId, collector_user_id: assignCollectorId, priority: assignPriority }),
+      }, 8000);
+      if (!response.ok) throw new Error(data.detail || 'Could not assign collection task.');
+      setAssignStatusMsg(`Assigned ${assignPatientId} (${data.assignment?.assignment_id}) to sample collector.`);
+    } catch (err) {
+      setAssignStatusMsg(err.message || 'Assignment failed.');
+    }
+  }
   const selectedId = searchParams.get('id');
   const selected = records.find(patient => patient.id === selectedId);
   const recent = [...records].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
@@ -71,5 +114,19 @@ export default function AshaDashboard({ view = 'overview' }) {
       <section className="asha-panel"><div className="asha-panel-heading"><div><h2>{tr('Recent patient records')}</h2><p>{tr('Screening and care status for the latest sample records.')}</p></div></div><PatientRows patients={recent} tr={tr} onSelect={id => navigate(`/patients?id=${encodeURIComponent(id)}`)} />{recent.length === 0 && <p className="asha-empty">{tr('No sample records yet.')}</p>}</section>
     </> : <section className="asha-panel"><div className="asha-panel-heading"><div><h2>{tr(titles[view])}</h2><p>{tr(descriptions[view])}</p></div><span className="asha-count">{list.length} {tr('sample records')}</span></div>{view === 'patients' && <label className="asha-search"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={tr('Search patients')} aria-label={tr('Search patients')} /></label>}<PatientRows patients={filtered} tr={tr} onSelect={select} />{filtered.length === 0 && <p className="asha-empty">{tr(view === 'referrals' ? 'No pending sample referrals.' : view === 'followups' ? 'No sample follow-ups due.' : 'No matching sample records.')}</p>}<PatientDetail patient={selected} onClose={close} tr={tr} /></section>}
     <p className="asha-clinical-note">{tr('ASHA workers coordinate care. Diagnosis and medication decisions belong to qualified clinicians.')}</p>
+    {session?.token && (view === 'overview' || view === 'patients') && collectors.length > 0 && (
+      <section className="asha-panel" style={{ marginTop: '18px' }} aria-label={tr('Sample Collector Task Assignment')}>
+        <div className="asha-panel-heading"><div><h2>{tr('Assign Sample Collection Task')}</h2><p>{tr('Assign consented registered patients to an authorized Sample Collector in SQLite.')}</p></div><span className="asha-count">{wfPatients.length} {tr('synced patients')}</span></div>
+        {wfPatients.length === 0 ? <p className="asha-empty">{tr('Register a patient with recorded consent to assign a sample collection task.')}</p> : (
+          <form onSubmit={handleAssignCollector} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Patient')}<select value={assignPatientId} onChange={e => setAssignPatientId(e.target.value)}>{wfPatients.map(p => <option key={p.patient_id} value={p.patient_id}>{p.patient_id} · {p.full_name} ({p.village})</option>)}</select></label>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Collector')}<select value={assignCollectorId} onChange={e => setAssignCollectorId(e.target.value)}>{collectors.map(c => <option key={c.user_id} value={c.user_id}>{c.staff_id} · {c.full_name}</option>)}</select></label>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Priority')}<select value={assignPriority} onChange={e => setAssignPriority(e.target.value)}><option value="ROUTINE">ROUTINE</option><option value="HIGH">HIGH</option><option value="URGENT">URGENT</option></select></label>
+            <button type="submit" className="asha-primary">{tr('Assign collector')}</button>
+          </form>
+        )}
+        {assignStatusMsg && <p role="status" className="asha-clinical-note">{assignStatusMsg}</p>}
+      </section>
+    )}
   </div>;
 }

@@ -541,12 +541,41 @@ function Dashboard() {
 function BloodSamples() {
   const { tr } = useI18n();
   const { records } = useApp();
+  const { session } = useAuth();
+  const token = session?.token || '';
   const { samples, register, update } = useLab();
   const [patientId, setPatientId] = useState(records[0]?.id || '');
   const [sampleId, setSampleId] = useState(`LAB-${2401 + samples.length}`);
   const [collectionDate, setCollectionDate] = useState(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
   const [status, setStatus] = useState('Received');
   const [message, setMessage] = useState('');
+  const [incoming, setIncoming] = useState([]);
+  const [custodyMsg, setCustodyMsg] = useState('');
+  const [rejectReasons, setRejectReasons] = useState({});
+  async function loadIncoming() {
+    if (!token) return;
+    try {
+      const { response, data } = await fetchJsonWithTimeout('/api/v1/lab/incoming-samples', { headers: { Authorization: `Bearer ${token}` } }, 10000);
+      if (response.ok) setIncoming(data.samples || []);
+    } catch {}
+  }
+  useEffect(() => { loadIncoming(); }, [token]);
+  async function handleCustodyAction(sid, action, payload = {}) {
+    if (!token) return;
+    setCustodyMsg('');
+    try {
+      const { response, data } = await fetchJsonWithTimeout(`/api/v1/lab/samples/${encodeURIComponent(sid)}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      }, 10000);
+      if (!response.ok) throw new Error(data.detail || `Action failed (HTTP ${response.status}).`);
+      setCustodyMsg(`Sample ${sid} updated to ${data.status || action}.`);
+      await loadIncoming();
+    } catch (err) {
+      setCustodyMsg(err.message || 'Could not update custody status.');
+    }
+  }
   const referrals = samples.filter(sample => sample.source === 'ASHA worker');
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   function submit(event) {
@@ -559,7 +588,7 @@ function BloodSamples() {
     setSampleId(`LAB-${2402 + samples.length}`);
     setMessage('Sample registered for this demonstration session.');
   }
-  return <div className="lab-page"><PageHeader eyebrow="SAMPLE INTAKE" title="Blood samples" description="Review illustrative ASHA referrals and register a sample for processing." /><DemoNote /><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('ASHA referrals received')}</h2><p>{tr('Illustrative referrals only; no live ASHA handoff is connected.')}</p></div><Status tone="ready">{referrals.length} {tr('sample referrals')}</Status></div><SampleTable samples={referrals} action />{!referrals.length && <p className="lab-empty">{tr('No sample referrals received.')}</p>}</section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('Register blood sample')}</h2><p>{tr('Use a synthetic patient ID. Do not enter real identifying information.')}</p></div></div><form onSubmit={submit} className="lab-form"><label>{tr('Patient ID')}<select value={patientId} onChange={event => setPatientId(event.target.value)} required>{records.map(patient => <option key={patient.id} value={patient.id}>{patient.id}</option>)}</select></label><label>{tr('Sample ID')}<input value={sampleId} onChange={event => setSampleId(event.target.value)} maxLength={24} required /></label><label>{tr('Collection date')}<input type="date" value={collectionDate} max={today} onChange={event => setCollectionDate(event.target.value)} required /></label><label>{tr('Sample status')}<select value={status} onChange={event => setStatus(event.target.value)}><option value="Received">{tr('Received')}</option><option value="Awaiting collection">{tr('Awaiting collection')}</option></select></label><div className="lab-form-actions"><button className="lab-primary" type="submit"><Plus size={17} aria-hidden="true" />{tr('Register sample')}</button><span role="status">{tr(message)}</span></div></form></section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('All blood samples')}</h2><p>{tr('Sample status and processing progress are tracked separately.')}</p></div></div><SampleTable samples={samples} action onReceive={id => { update(id, { status: 'Received' }); setMessage('Sample marked received for this demonstration session.'); }} /></section></div>;
+  return <div className="lab-page"><PageHeader eyebrow="SAMPLE INTAKE" title="Blood samples" description="Review illustrative ASHA referrals and register a sample for processing." /><DemoNote /><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('ASHA referrals received')}</h2><p>{tr('Illustrative referrals only; no live ASHA handoff is connected.')}</p></div><Status tone="ready">{referrals.length} {tr('sample referrals')}</Status></div><SampleTable samples={referrals} action />{!referrals.length && <p className="lab-empty">{tr('No sample referrals received.')}</p>}</section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('Register blood sample')}</h2><p>{tr('Use a synthetic patient ID. Do not enter real identifying information.')}</p></div></div><form onSubmit={submit} className="lab-form"><label>{tr('Patient ID')}<select value={patientId} onChange={event => setPatientId(event.target.value)} required>{records.map(patient => <option key={patient.id} value={patient.id}>{patient.id}</option>)}</select></label><label>{tr('Sample ID')}<input value={sampleId} onChange={event => setSampleId(event.target.value)} maxLength={24} required /></label><label>{tr('Collection date')}<input type="date" value={collectionDate} max={today} onChange={event => setCollectionDate(event.target.value)} required /></label><label>{tr('Sample status')}<select value={status} onChange={event => setStatus(event.target.value)}><option value="Received">{tr('Received')}</option><option value="Awaiting collection">{tr('Awaiting collection')}</option></select></label><div className="lab-form-actions"><button className="lab-primary" type="submit"><Plus size={17} aria-hidden="true" />{tr('Register sample')}</button><span role="status">{tr(message)}</span></div></form></section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('All blood samples')}</h2><p>{tr('Sample status and processing progress are tracked separately.')}</p></div></div><SampleTable samples={samples} action onReceive={id => { update(id, { status: 'Received' }); setMessage('Sample marked received for this demonstration session.'); }} /></section>{token && <section className="lab-custody-panel" aria-label={tr('Transferred collector samples')}><div className="lab-section-heading"><div><h2>{tr('Transferred Samples (Chain of Custody)')}</h2><p>{tr('Acknowledge receipt, accept or reject, and begin laboratory processing for samples transferred by Sample Collectors.')}</p></div><Status tone="ready">{incoming.length} {tr('transferred')}</Status></div>{custodyMsg && <p className="lab-inline-message" role="status">{custodyMsg}</p>}{incoming.length === 0 ? <p className="lab-empty">{tr('No collector-transferred samples currently in queue.')}</p> : <div className="lab-table-wrap"><table className="lab-table"><thead><tr><th>{tr('Sample ID')}</th><th>{tr('Patient ID')}</th><th>{tr('Collector')}</th><th>{tr('Condition')}</th><th>{tr('Status')}</th><th>{tr('Action')}</th></tr></thead><tbody>{incoming.map(item => <tr key={item.sample_id}><td><strong>{item.sample_id}</strong><br/><small>{item.qr_token}</small></td><td>{item.patient_id}</td><td>{item.collector_name} ({item.collector_staff_id})</td><td>{item.sample_condition}</td><td><Status tone={item.sample_status === 'REJECTED_BY_LAB' ? 'positive' : item.sample_status === 'ACCEPTED_BY_LAB' || item.sample_status === 'IN_PROCESSING' ? 'negative' : 'ready'}>{item.sample_status}</Status></td><td><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>{item.sample_status === 'TRANSFERRED' && <button type="button" className="lab-primary" onClick={() => handleCustodyAction(item.sample_id, 'acknowledge-receipt', { notes: 'Sample intact on receipt' })}>{tr('Acknowledge receipt')}</button>}{item.sample_status === 'RECEIVED_BY_LAB' && <><button type="button" className="lab-primary" onClick={() => handleCustodyAction(item.sample_id, 'decision', { decision: 'ACCEPT', reason: 'Accepted for smear preparation' })}>{tr('Accept')}</button><input type="text" placeholder={tr('Rejection reason')} value={rejectReasons[item.sample_id] || ''} onChange={e => setRejectReasons(r => ({ ...r, [item.sample_id]: e.target.value }))} style={{ padding: '6px 8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '.76rem' }} /><button type="button" className="lab-row-link" style={{ color: '#dc2626' }} onClick={() => handleCustodyAction(item.sample_id, 'decision', { decision: 'REJECT', reason: rejectReasons[item.sample_id] || 'Hemolyzed or inadequate sample condition' })}>{tr('Reject')}</button></>}{item.sample_status === 'ACCEPTED_BY_LAB' && <button type="button" className="lab-primary" onClick={() => handleCustodyAction(item.sample_id, 'start-processing')}>{tr('Begin processing')}</button>}{item.sample_status === 'IN_PROCESSING' && <Link className="lab-row-link" to={`/analysis?sample=${encodeURIComponent(item.sample_id)}`}>{tr('Open in AI Analysis')}<ArrowRight size={15} /></Link>}</div></td></tr>)}</tbody></table></div>}</section>}</div>;
 }
 
 function Analysis() {

@@ -19,7 +19,7 @@ DB_PATH = BASE_DIR / "manyam_reports.db"
 AUDIT_RETENTION_DAYS = int(os.environ.get("MANYAM_AUDIT_RETENTION_DAYS", "90"))
 SESSION_TTL_HOURS = int(os.environ.get("MANYAM_SESSION_TTL_HOURS", "8"))
 
-VALID_ROLES = {"admin", "doctor", "lab", "asha", "phc"}
+VALID_ROLES = {"admin", "doctor", "lab", "asha", "phc", "collector"}
 
 _sec_lock = threading.Lock()
 
@@ -156,15 +156,32 @@ def init_security_db() -> None:
 
         # Seed existing application accounts idempotently
         now = _utc_iso()
+        # Migrate legacy collector seed credentials idempotently if still set to collector@ytc
+        legacy_coll = conn.execute(
+            "SELECT 1 FROM users WHERE user_id = 'USR-COLL-001' AND username = 'collector@ytc'"
+        ).fetchone()
+        if legacy_coll:
+            conn.execute(
+                """
+                UPDATE users
+                SET username = 'sample@ytc', password_hash = ?, updated_at = ?
+                WHERE user_id = 'USR-COLL-001' AND username = 'collector@ytc'
+                """,
+                (hash_password("Sample@ytc"), now),
+            )
+            conn.execute("UPDATE sessions SET revoked = 1 WHERE user_id = 'USR-COLL-001'")
+
         seed_accounts = [
             ("USR-ADMIN-001", "admin@ytc", "Admin@ytc", "admin", "Administrator", "ADM-001"),
             ("USR-DOC-001", "doctor@ytc", "Doctor@ytc", "doctor", "Doctor", "DOC-001"),
             ("USR-LAB-001", "laboratory@ytc", "Laboratoy@ytc", "lab", "Lab Technician", "LAB-001"),
             ("USR-ASHA-001", "ashaworker@ytc", "Ashaworker@ytc", "asha", "ASHA Worker", "ASHA-001"),
             ("USR-PHC-001", "phcmedicalofficer@ytc", "Phcmedicalofficer@ytc", "phc", "PHC Medical Officer", "PHC-001"),
+            ("USR-COLL-001", "sample@ytc", "Sample@ytc", "collector", "Ramesh Naik", "COL-001"),
+            ("USR-COLL-002", "collector2@ytc", "Collector2@ytc", "collector", "Sita Devi", "COL-002"),
         ]
         for uid, uname, pwd, role, full_name, staff_id in seed_accounts:
-            existing = conn.execute("SELECT 1 FROM users WHERE username = ?", (uname,)).fetchone()
+            existing = conn.execute("SELECT 1 FROM users WHERE username = ? OR user_id = ?", (uname, uid)).fetchone()
             if not existing:
                 conn.execute(
                     """

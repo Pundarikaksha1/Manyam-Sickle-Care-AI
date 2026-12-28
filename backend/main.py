@@ -85,6 +85,28 @@ from security_store import (
     set_model_deployment_status,
     update_user_role,
 )
+from collector_store import (
+    acknowledge_lab_sample_receipt,
+    assign_collection_task,
+    create_sample_collection,
+    get_collector_dashboard_summary,
+    get_collector_profile,
+    get_collector_sample_detail,
+    init_collector_db,
+    list_collector_assigned_patients,
+    list_collector_history,
+    list_collector_notifications,
+    list_lab_incoming_samples,
+    list_reference_data,
+    list_workflow_patients,
+    mark_collector_notification_read,
+    record_lab_sample_decision,
+    record_patient_consent,
+    register_patient_record,
+    start_lab_sample_processing,
+    transfer_collector_sample,
+    verify_collector_assignment,
+)
 
 from typing import List
 
@@ -168,6 +190,7 @@ async def lifespan(app):
 
     init_db()
     init_security_db()
+    init_collector_db()
 
     if ASYNC_MODEL_LOAD:
         logger.info("Starting AI model loader in background thread (MANYAM_ASYNC_MODEL_LOAD=true).")
@@ -1378,7 +1401,7 @@ def auth_logout(authorization: str | None = Header(default=None)):
 
 @app.get("/api/v1/auth/me")
 def auth_me(authorization: str | None = Header(default=None)):
-    user = _require_auth(authorization, {"admin", "doctor", "lab", "asha", "phc"}, "auth_me")
+    user = _require_auth(authorization, {"admin", "doctor", "lab", "asha", "phc", "collector"}, "auth_me")
     return {"user": user}
 
 
@@ -1641,6 +1664,435 @@ def rollback_model_version(version_id: str, authorization: str | None = Header(d
         after_obj=after,
     )
     return {"before": before, "after": after}
+
+
+# ==========================================
+# 13. Phase 3 Sample Collector & Chain-of-Custody Workflow
+# ==========================================
+
+class WorkflowPatientRequest(BaseModel):
+    patient_id: str
+    full_name: str
+    age: int | None = None
+    gender: str | None = None
+    village: str
+    mandal: str | None = None
+    district: str | None = None
+    phc_id: str = "PHC-ARK-01"
+    consent_status: str = "RECORDED"
+
+
+class WorkflowAssignmentRequest(BaseModel):
+    patient_id: str
+    collector_user_id: str
+    phc_id: str | None = None
+    priority: str = "ROUTINE"
+    notes: str | None = None
+
+
+class VerifyAssignmentRequest(BaseModel):
+    identity_method: str
+
+
+class CreateSampleCollectionRequest(BaseModel):
+    assignment_id: str
+    collection_timestamp: str
+    collection_location: str
+    sample_type: str = "Peripheral Venous Blood (EDTA)"
+    volume_ml: float | None = 2.0
+    sample_condition: str = "GOOD"
+    collector_notes: str | None = None
+    identity_verification_method: str = "In-person demographic verification"
+    requested_sample_id: str | None = None
+    idempotency_key: str | None = None
+
+
+class SampleTransferRequest(BaseModel):
+    sample_id: str
+    laboratory_id: str
+    receiving_technician_user_id: str
+    transferred_at: str
+    handover_notes: str | None = None
+
+
+class LabAcknowledgeRequest(BaseModel):
+    notes: str | None = None
+
+
+class LabDecisionRequest(BaseModel):
+    decision: str
+    reason: str | None = None
+
+
+@app.get("/api/v1/workflow/references")
+def workflow_references(authorization: str | None = Header(default=None)):
+    _require_auth(
+        authorization,
+        {"asha", "phc", "collector", "lab", "doctor", "admin"},
+        "workflow_references_view",
+        target_type="workflow",
+    )
+    return list_reference_data()
+
+
+@app.get("/api/v1/workflow/patients")
+def workflow_list_patients(phc_id: str | None = None, authorization: str | None = Header(default=None)):
+    _require_auth(authorization, {"asha", "phc", "admin"}, "workflow_patients_list", target_type="patient")
+    return {"patients": list_workflow_patients(phc_id=phc_id)}
+
+
+@app.post("/api/v1/workflow/patients")
+def workflow_register_patient(body: WorkflowPatientRequest, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"asha", "phc", "admin"},
+        "workflow_patient_register",
+        target_type="patient",
+        target_id=body.patient_id,
+    )
+    try:
+        patient = register_patient_record(
+            patient_id=body.patient_id,
+            full_name=body.full_name,
+            age=body.age,
+            gender=body.gender,
+            village=body.village,
+            mandal=body.mandal,
+            district=body.district,
+            phc_id=body.phc_id,
+            consent_status=body.consent_status,
+            actor=actor,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"patient": patient}
+
+
+@app.post("/api/v1/workflow/patients/{patient_id}/consent")
+def workflow_record_consent(patient_id: str, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"asha", "phc", "admin"},
+        "workflow_patient_consent",
+        target_type="patient",
+        target_id=patient_id,
+    )
+    try:
+        patient = record_patient_consent(patient_id, actor=actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"patient": patient}
+
+
+@app.post("/api/v1/workflow/assignments")
+def workflow_assign_collection(body: WorkflowAssignmentRequest, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"asha", "phc", "admin"},
+        "workflow_assignment_create",
+        target_type="assignment",
+        target_id=body.patient_id,
+    )
+    try:
+        assignment = assign_collection_task(
+            patient_id=body.patient_id,
+            collector_user_id=body.collector_user_id,
+            phc_id=body.phc_id,
+            priority=body.priority,
+            notes=body.notes,
+            actor=actor,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"assignment": assignment}
+
+
+@app.get("/api/v1/collector/dashboard")
+def collector_dashboard(authorization: str | None = Header(default=None)):
+    actor = _require_auth(authorization, {"collector"}, "collector_dashboard_view", target_type="collector_dashboard")
+    return get_collector_dashboard_summary(actor["user_id"])
+
+
+@app.get("/api/v1/collector/assigned-patients")
+def collector_assigned_patients(
+    q: str | None = None,
+    status: str | None = None,
+    priority: str | None = None,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(authorization, {"collector"}, "collector_assigned_patients_view", target_type="assignment")
+    rows = list_collector_assigned_patients(actor["user_id"], q=q, status=status, priority=priority)
+    return {"count": len(rows), "patients": rows}
+
+
+@app.post("/api/v1/collector/assignments/{assignment_id}/verify")
+def collector_verify_assignment(
+    assignment_id: str,
+    body: VerifyAssignmentRequest,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(
+        authorization,
+        {"collector"},
+        "collector_verify_assignment",
+        target_type="assignment",
+        target_id=assignment_id,
+    )
+    try:
+        assignment = verify_collector_assignment(assignment_id, collector=actor, identity_method=body.identity_method)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        log_audit(
+            action="collector_verify_assignment",
+            result="denied",
+            user_id=actor["user_id"],
+            user_role=actor["role"],
+            target_type="assignment",
+            target_id=assignment_id,
+            details=str(exc),
+        )
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"assignment": assignment}
+
+
+@app.post("/api/v1/collector/collections")
+def collector_create_collection(
+    body: CreateSampleCollectionRequest,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(
+        authorization,
+        {"collector"},
+        "collector_sample_create",
+        target_type="assignment",
+        target_id=body.assignment_id,
+    )
+    try:
+        sample = create_sample_collection(
+            assignment_id=body.assignment_id,
+            collector=actor,
+            collection_timestamp=body.collection_timestamp,
+            collection_location=body.collection_location,
+            sample_type=body.sample_type,
+            volume_ml=body.volume_ml,
+            sample_condition=body.sample_condition,
+            collector_notes=body.collector_notes,
+            identity_verification_method=body.identity_verification_method,
+            requested_sample_id=body.requested_sample_id,
+            idempotency_key=body.idempotency_key,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        log_audit(
+            action="collector_sample_create",
+            result="denied",
+            user_id=actor["user_id"],
+            user_role=actor["role"],
+            target_type="assignment",
+            target_id=body.assignment_id,
+            details=str(exc),
+        )
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"sample": sample}
+
+
+@app.get("/api/v1/collector/samples/{sample_id}")
+def collector_sample_detail(sample_id: str, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"collector"},
+        "collector_sample_detail",
+        target_type="sample",
+        target_id=sample_id,
+    )
+    try:
+        detail = get_collector_sample_detail(sample_id, collector_user_id=actor["user_id"])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        log_audit(
+            action="collector_sample_detail",
+            result="denied",
+            user_id=actor["user_id"],
+            user_role=actor["role"],
+            target_type="sample",
+            target_id=sample_id,
+            details=str(exc),
+        )
+        raise HTTPException(status_code=403, detail=str(exc))
+    return detail
+
+
+@app.post("/api/v1/collector/transfers")
+def collector_transfer_sample(body: SampleTransferRequest, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"collector"},
+        "collector_sample_transfer",
+        target_type="sample",
+        target_id=body.sample_id,
+    )
+    try:
+        transfer = transfer_collector_sample(
+            sample_id=body.sample_id,
+            collector=actor,
+            laboratory_id=body.laboratory_id,
+            receiving_technician_user_id=body.receiving_technician_user_id,
+            transferred_at=body.transferred_at,
+            handover_notes=body.handover_notes,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        log_audit(
+            action="collector_sample_transfer",
+            result="denied",
+            user_id=actor["user_id"],
+            user_role=actor["role"],
+            target_type="sample",
+            target_id=body.sample_id,
+            details=str(exc),
+        )
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"transfer": transfer}
+
+
+@app.get("/api/v1/collector/history")
+def collector_history(
+    q: str | None = None,
+    status: str | None = None,
+    village: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    page: int = 1,
+    page_size: int = 10,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(authorization, {"collector"}, "collector_history_view", target_type="sample")
+    return list_collector_history(
+        actor["user_id"],
+        q=q,
+        status=status,
+        village=village,
+        date_from=date_from,
+        date_to=date_to,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@app.get("/api/v1/collector/notifications")
+def collector_notifications(authorization: str | None = Header(default=None)):
+    actor = _require_auth(authorization, {"collector"}, "collector_notifications_view", target_type="notification")
+    items = list_collector_notifications(actor["user_id"])
+    return {"notifications": items, "unread_count": sum(1 for item in items if not item["is_read"])}
+
+
+@app.post("/api/v1/collector/notifications/{notification_id}/read")
+def collector_read_notification(notification_id: str, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"collector"},
+        "collector_notification_read",
+        target_type="notification",
+        target_id=notification_id,
+    )
+    try:
+        item = mark_collector_notification_read(notification_id, collector_user_id=actor["user_id"])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    return {"notification": item}
+
+
+@app.get("/api/v1/collector/profile")
+def collector_profile(authorization: str | None = Header(default=None)):
+    actor = _require_auth(authorization, {"collector"}, "collector_profile_view", target_type="user")
+    return {"profile": get_collector_profile(actor)}
+
+
+@app.get("/api/v1/lab/incoming-samples")
+def lab_incoming_samples(authorization: str | None = Header(default=None)):
+    actor = _require_auth(authorization, {"lab"}, "lab_incoming_samples_view", target_type="sample")
+    return {"samples": list_lab_incoming_samples(actor["user_id"])}
+
+
+@app.post("/api/v1/lab/samples/{sample_id}/acknowledge-receipt")
+def lab_acknowledge_receipt(
+    sample_id: str,
+    body: LabAcknowledgeRequest,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(
+        authorization,
+        {"lab"},
+        "lab_acknowledge_receipt",
+        target_type="sample",
+        target_id=sample_id,
+    )
+    try:
+        return acknowledge_lab_sample_receipt(sample_id, actor=actor, notes=body.notes)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/lab/samples/{sample_id}/decision")
+def lab_sample_decision(
+    sample_id: str,
+    body: LabDecisionRequest,
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(
+        authorization,
+        {"lab"},
+        "lab_sample_decision",
+        target_type="sample",
+        target_id=sample_id,
+    )
+    try:
+        return record_lab_sample_decision(sample_id, decision=body.decision, reason=body.reason, actor=actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400 if "reason" in str(exc).lower() or "decision" in str(exc).lower() else 409, detail=str(exc))
+
+
+@app.post("/api/v1/lab/samples/{sample_id}/start-processing")
+def lab_start_processing(sample_id: str, authorization: str | None = Header(default=None)):
+    actor = _require_auth(
+        authorization,
+        {"lab"},
+        "lab_start_processing",
+        target_type="sample",
+        target_id=sample_id,
+    )
+    try:
+        return start_lab_sample_processing(sample_id, actor=actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 if SERVE_STATIC_UI and (STATIC_DIST_DIR / "index.html").is_file():
