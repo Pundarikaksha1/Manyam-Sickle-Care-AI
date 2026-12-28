@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi import HTTPException
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
@@ -179,6 +180,57 @@ class TestPredictionIntegrityContract(unittest.TestCase):
             self.assertTrue(pdf_path.is_file())
         self.assertFalse(any("DOCTOR CONSULTATION REQUIRED" in t for t in captured_texts))
         self.assertTrue(any("CLINICAL DISCLAIMER" in t for t in captured_texts))
+
+    def test_negative_smear_reconciles_elongated_counts_to_zero(self):
+        import pandas as pd
+        import manyam_engine
+
+        manyam_engine.load_engine(main.PACKAGE_DIR)
+        df = pd.DataFrame([
+            {
+                "Cell ID": 1,
+                "X": 100,
+                "Y": 100,
+                "Crop Size": 48,
+                "Localization Score": 0.9,
+                "Issues": "Overexposed Image",
+                "RBC Score (%)": 99.0,
+                "Morphology": "Elongated",
+                "Morphology Score (%)": 88.0,
+                "CNN Class Probabilities": {"Circular": 0.05, "Elongated": 0.88, "Other": 0.07},
+                "Safety Result": "Elongated - Review",
+                "Expert Review Required": True,
+            },
+            {
+                "Cell ID": 2,
+                "X": 200,
+                "Y": 200,
+                "Crop Size": 48,
+                "Localization Score": 0.9,
+                "Issues": "None",
+                "RBC Score (%)": 99.0,
+                "Morphology": "Circular",
+                "Morphology Score (%)": 91.0,
+                "CNN Class Probabilities": {"Circular": 0.91, "Elongated": 0.02, "Other": 0.07},
+                "Safety Result": "Circular Morphology Candidate",
+                "Expert Review Required": False,
+            },
+        ])
+        dummy_img = np.zeros((240, 320, 3), dtype=np.uint8)
+        dummy_crops = {1: np.zeros((224, 224, 3), dtype=np.uint8), 2: np.zeros((224, 224, 3), dtype=np.uint8)}
+        with tempfile.TemporaryDirectory() as td:
+            image_path = Path(td) / "neg_smear.png"
+            image_path.write_bytes(synthetic_png())
+            with patch.object(manyam_engine, "analyze_full_blood_smear", return_value=(dummy_img, df, dummy_crops)), \
+                 patch.object(manyam_engine.WHOLE_IMAGE_CLASSIFIER, "predict", return_value=np.array([[0.01]], dtype=np.float32)):
+                res = manyam_engine.analyze_image(image_path, include_explainability=False)
+
+        self.assertEqual(res["final_result"], "NEGATIVE")
+        self.assertEqual(res["morphology_counts"]["Elongated"], 0)
+        self.assertEqual(res["sickle_rbc_count"], 0)
+        self.assertEqual(res["sickle_rbc_percentage"], 0.0)
+        self.assertEqual(res["sickle_percentage"], 0.0)
+        self.assertIn("0 provisional Elongated", res["screening_result"])
 
 
 if __name__ == "__main__":

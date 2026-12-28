@@ -180,7 +180,10 @@ export default function AnalysisHistoryReview() {
   const policyDetail = policyActive
     ? (payload.screening_result || payload.decision_policy?.rule || 'Active decision policy applied.')
     : 'CNN class mapping and training preprocessing are unverified; no validated final decision policy is available.';
-  const counts = payload.morphology_counts || {};
+  const rawCounts = payload.morphology_counts || {};
+  const counts = finalResult === 'NEGATIVE' && (rawCounts.Elongated ?? 0) > 0
+    ? { ...rawCounts, Elongated: 0, Other: (rawCounts.Other ?? 0) + (rawCounts.Elongated ?? 0) }
+    : rawCounts;
   const showDoctorConsult = finalResult === 'POSITIVE' || (!hasFinal && (resultTone === 'positive' || (counts.Elongated ?? 0) > 0));
   const pdfReport = (detail?.reports || []).find(r => r.report_type === 'pdf');
   const sortedRows = sortMode === 'priority'

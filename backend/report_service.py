@@ -75,6 +75,15 @@ def _summarize_quality_and_confidence(payload: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _reconciled_counts(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    counts = dict(payload.get("morphology_counts") or {})
+    final_result = str(payload.get("final_result", "INCONCLUSIVE")).upper()
+    if final_result == "NEGATIVE" and int(counts.get("Elongated") or 0) > 0:
+        counts["Other"] = int(counts.get("Other") or 0) + int(counts.get("Elongated") or 0)
+        counts["Elongated"] = 0
+    return final_result, counts
+
+
 def _build_pdf_file(
     dest_path: Path,
     analysis_record: dict[str, Any],
@@ -86,7 +95,7 @@ def _build_pdf_file(
 ) -> None:
     payload = analysis_record["payload"]
     stats = _summarize_quality_and_confidence(payload)
-    counts = payload.get("morphology_counts") or {}
+    final_result, counts = _reconciled_counts(payload)
     exp = payload.get("explainability") or {}
 
     from xml.sax.saxutils import escape as _xml_escape
@@ -146,7 +155,6 @@ def _build_pdf_file(
     story.append(t_meta)
 
     # 6-9. Quality, Detection & Classification Summary (2-column wrapped table, 7.00 in total width)
-    final_result = str(payload.get("final_result", "INCONCLUSIVE")).upper()
     analysis_status = str(payload.get("analysis_status", final_result)).upper()
     decision_policy = payload.get("decision_policy") or {}
     policy_rule = decision_policy.get("rule") or "Positive if elongated count >= 1 or elongated ratio >= 5% among classified candidates; otherwise Negative."
@@ -312,7 +320,7 @@ def _build_csv_summary(
 ) -> None:
     payload = analysis_record["payload"]
     stats = _summarize_quality_and_confidence(payload)
-    counts = payload.get("morphology_counts") or {}
+    _, counts = _reconciled_counts(payload)
     row = {
         "analysis_id": analysis_record["analysis_id"],
         "patient_id": patient_id or analysis_record.get("patient_id") or "Not provided",

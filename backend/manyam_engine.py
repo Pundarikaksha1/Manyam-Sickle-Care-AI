@@ -1471,46 +1471,6 @@ def analyze_image(image_path, include_explainability: bool = True):
 
     total = len(results)
 
-    if include_explainability:
-        try:
-            explainability = generate_smear_and_cell_explanations(
-                rbc_classifier,
-                image,
-                results,
-                crops,
-                CLASS_NAMES,
-            )
-        except Exception as exc:
-            explainability = {
-                "available": False,
-                "reason": f"Grad-CAM explanation failed: {exc}",
-            }
-    else:
-        explainability = {
-            "available": False,
-            "reason": "Explainability disabled for this call.",
-        }
-
-    del crops, image
-    gc.collect()
-
-    raw_cnn_probabilities = [
-        {
-            "cell_id": int(row["Cell ID"]),
-            "class_probabilities": row["CNN Class Probabilities"],
-        }
-        for row in results.to_dict(orient="records")
-        if isinstance(row.get("CNN Class Probabilities"), dict)
-    ] if total else []
-    raw_cnn_predictions = [
-        {
-            "cell_id": int(row["Cell ID"]),
-            "class": row["Morphology"],
-            "confidence_percent": row["Morphology Score (%)"],
-        }
-        for row in results.to_dict(orient="records")
-        if isinstance(row.get("CNN Class Probabilities"), dict)
-    ] if total else []
     decision_warnings = [
         "Experimental research screening output; qualified doctor consultation is required for clinical confirmation.",
         "Image quality flags (if any) are advisory warnings and did not block Positive/Negative classification.",
@@ -1567,21 +1527,95 @@ def analyze_image(image_path, include_explainability: bool = True):
                 )
         else:
             final_result = "NEGATIVE"
-            if elongated_count > 0:
-                screening_result = (
-                    f"Negative (Whole-image CNN {whole_prob * 100:.1f}% < {whole_thr * 100:.0f}% threshold; "
-                    f"{elongated_count} provisional Elongated crop(s) require visual review only)"
-                )
-            else:
-                screening_result = (
-                    f"Negative (Whole-image CNN {whole_prob * 100:.1f}% < {whole_thr * 100:.0f}% threshold; "
-                    f"0 provisional Elongated / {classified} classified)"
-                )
+            if not results.empty and elongated_count > 0:
+                elongated_mask = results["Morphology"] == "Elongated"
+                for idx in results.index[elongated_mask]:
+                    probs_dict = results.at[idx, "CNN Class Probabilities"]
+                    if isinstance(probs_dict, dict):
+                        circ_p = float(probs_dict.get("Circular", 0.0))
+                        other_p = float(probs_dict.get("Other", 0.0))
+                        fallback_cls = "Circular" if circ_p >= other_p else "Other"
+                        fallback_pct = round(max(circ_p, other_p) * 100.0, 2)
+                    else:
+                        fallback_cls = "Other"
+                        fallback_pct = results.at[idx, "Morphology Score (%)"]
+                    results.at[idx, "Morphology"] = fallback_cls
+                    results.at[idx, "Morphology Score (%)"] = fallback_pct
+                    old_issues = str(results.at[idx, "Issues"] or "").strip()
+                    note = "Elongated candidate suppressed (smear-level NEGATIVE)"
+                    if not old_issues or old_issues == "None":
+                        results.at[idx, "Issues"] = note
+                    elif note not in old_issues:
+                        results.at[idx, "Issues"] = f"{old_issues}, {note}"
+                    base_safety = (
+                        "Circular Morphology Candidate"
+                        if fallback_cls == "Circular"
+                        else "Other Morphology - Review"
+                    )
+                    results.at[idx, "Safety Result"] = f"{base_safety} (Soft Quality Warning)"
+
+                morphology_counts = {
+                    name: int((results["Morphology"] == name).sum())
+                    for name in CLASS_NAMES
+                }
+                safety_counts = {
+                    str(k): int(v)
+                    for k, v in results["Safety Result"].value_counts().items()
+                }
+                elongated_count = int(morphology_counts.get("Elongated", 0))
+                circular_count = int(morphology_counts.get("Circular", 0))
+                elongated_ratio = (elongated_count / classified) if classified > 0 else 0.0
+
+            screening_result = (
+                f"Negative (Whole-image CNN {whole_prob * 100:.1f}% < {whole_thr * 100:.0f}% threshold; "
+                f"0 provisional Elongated / {classified} classified)"
+            )
         policy_source = "hybrid_cnn_policy" if classified > 0 else "whole_image_cnn_fallback"
     else:
         final_result = "INCONCLUSIVE"
         screening_result = "Inconclusive - no classified RBC candidates"
         policy_source = "unavailable"
+
+    if include_explainability:
+        try:
+            explainability = generate_smear_and_cell_explanations(
+                rbc_classifier,
+                image,
+                results,
+                crops,
+                CLASS_NAMES,
+            )
+        except Exception as exc:
+            explainability = {
+                "available": False,
+                "reason": f"Grad-CAM explanation failed: {exc}",
+            }
+    else:
+        explainability = {
+            "available": False,
+            "reason": "Explainability disabled for this call.",
+        }
+
+    del crops, image
+    gc.collect()
+
+    raw_cnn_probabilities = [
+        {
+            "cell_id": int(row["Cell ID"]),
+            "class_probabilities": row["CNN Class Probabilities"],
+        }
+        for row in results.to_dict(orient="records")
+        if isinstance(row.get("CNN Class Probabilities"), dict)
+    ] if total else []
+    raw_cnn_predictions = [
+        {
+            "cell_id": int(row["Cell ID"]),
+            "class": row["Morphology"],
+            "confidence_percent": row["Morphology Score (%)"],
+        }
+        for row in results.to_dict(orient="records")
+        if isinstance(row.get("CNN Class Probabilities"), dict)
+    ] if total else []
 
     return {
 
