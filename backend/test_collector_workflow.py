@@ -347,6 +347,43 @@ class TestPhase3CollectorWorkflow(unittest.TestCase):
         notif = self.client.get("/api/v1/collector/notifications", headers=self.col1_headers).json()
         self.assertGreaterEqual(notif["unread_count"], 1)
 
+    def test_04_patient_list_reports_active_assignment(self):
+        def listed():
+            rows = self.client.get("/api/v1/workflow/patients", headers=self.asha_headers).json()["patients"]
+            return next(row for row in rows if row["patient_id"] == "MS-9100")
+
+        created = self.client.post(
+            "/api/v1/workflow/patients",
+            headers=self.asha_headers,
+            json={
+                "patient_id": "MS-9100", "full_name": "Listed Patient", "age": 30, "gender": "Female",
+                "village": "Araku", "phc_id": "PHC-ARK-01", "consent_status": "RECORDED",
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        self.assertIsNone(listed()["active_assignment"])
+
+        request = {"patient_id": "MS-9100", "collector_user_id": "USR-COLL-001", "priority": "HIGH"}
+        first = self.client.post("/api/v1/workflow/assignments", headers=self.asha_headers, json=request)
+        self.assertEqual(first.status_code, 200, first.text)
+        aid = first.json()["assignment"]["assignment_id"]
+        active = listed()["active_assignment"]
+        self.assertEqual(active["assignment_id"], aid)
+        self.assertEqual(active["status"], "ASSIGNED")
+        self.assertEqual(active["priority"], "HIGH")
+        self.assertTrue(active["collector_name"])
+        self.assertEqual(
+            self.client.post("/api/v1/workflow/assignments", headers=self.asha_headers, json=request).status_code, 409
+        )
+
+        # A lab rejection frees the patient for a fresh collection.
+        with sqlite3.connect(self._test_db) as conn:
+            conn.execute("UPDATE collection_assignments SET status = 'REJECTED_BY_LAB' WHERE assignment_id = ?", (aid,))
+        self.assertIsNone(listed()["active_assignment"])
+        self.assertEqual(
+            self.client.post("/api/v1/workflow/assignments", headers=self.asha_headers, json=request).status_code, 200
+        )
+
     def test_03_collector_blocked_from_ai_clinical_lab_and_audit_routes(self):
         img = Image.new("RGB", (64, 64), (240, 235, 240))
         buf = io.BytesIO()

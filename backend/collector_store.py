@@ -30,6 +30,8 @@ _QR_SECRET = os.environ.get("MANYAM_QR_HMAC_SECRET", "manyam-phase3-sample-qr-se
 
 SAMPLE_ID_PATTERN = re.compile(r"^MSC-SMP-[A-F0-9]{8}$")
 VALID_PRIORITIES = {"ROUTINE", "HIGH", "URGENT"}
+# Statuses that free a patient for a new collection task; any other is active.
+REASSIGNABLE_STATUSES = ("REJECTED_BY_LAB", "IN_PROCESSING")
 VALID_CONDITIONS = {"GOOD", "ADEQUATE", "LOW_VOLUME", "HEMOLYZED_RISK", "CLOTTED_RISK"}
 
 VALID_STATUS_TRANSITIONS: dict[str, set[str]] = {
@@ -547,7 +549,20 @@ def list_workflow_patients(phc_id: str | None = None) -> list[dict[str, Any]]:
                 ORDER BY p.created_at DESC
                 """
             ).fetchall()
-    return [dict(r) for r in rows]
+        active = {
+            r["patient_id"]: {k: r[k] for k in ("assignment_id", "status", "priority", "collector_name")}
+            for r in conn.execute(
+                """
+                SELECT ca.patient_id, ca.assignment_id, ca.status, ca.priority, u.full_name AS collector_name
+                FROM collection_assignments ca
+                LEFT JOIN users u ON ca.collector_user_id = u.user_id
+                WHERE ca.status NOT IN (?, ?)
+                ORDER BY ca.created_at ASC
+                """,
+                REASSIGNABLE_STATUSES,
+            )
+        }
+    return [{**dict(r), "active_assignment": active.get(r["patient_id"])} for r in rows]
 
 
 def assign_collection_task(
@@ -578,9 +593,9 @@ def assign_collection_task(
         active_existing = conn.execute(
             """
             SELECT assignment_id FROM collection_assignments
-            WHERE patient_id = ? AND status NOT IN ('REJECTED_BY_LAB', 'IN_PROCESSING')
+            WHERE patient_id = ? AND status NOT IN (?, ?)
             """,
-            (patient_id,),
+            (patient_id, *REASSIGNABLE_STATUSES),
         ).fetchone()
         if active_existing is not None:
             raise ValueError(f"Patient '{patient_id}' already has an active collection assignment ({active_existing['assignment_id']}).")

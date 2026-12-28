@@ -52,39 +52,50 @@ export default function AshaDashboard({ view = 'overview' }) {
   const [assignCollectorId, setAssignCollectorId] = useState('');
   const [assignPriority, setAssignPriority] = useState('ROUTINE');
   const [assignStatusMsg, setAssignStatusMsg] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const availablePatients = wfPatients.filter(p => !p.active_assignment);
+  const assignedPatients = wfPatients.filter(p => p.active_assignment);
+  // Fall back to the first free patient once the chosen one has been assigned.
+  const patientToAssign = availablePatients.some(p => p.patient_id === assignPatientId) ? assignPatientId : availablePatients[0]?.patient_id || '';
+  async function fetchWfPatients() {
+    const { response, data } = await fetchJsonWithTimeout('/api/v1/workflow/patients', { headers: { Authorization: `Bearer ${session.token}` } }, 8000);
+    if (!response.ok) throw new Error(data.detail || 'Could not load patients.');
+    return data.patients || [];
+  }
   useEffect(() => {
     if (!session?.token || (view !== 'overview' && view !== 'patients')) return;
     let alive = true;
-    const headers = { Authorization: `Bearer ${session.token}` };
     Promise.all([
-      fetchJsonWithTimeout('/api/v1/workflow/patients', { headers }, 8000),
-      fetchJsonWithTimeout('/api/v1/workflow/references', { headers }, 8000),
-    ]).then(([pRes, rRes]) => {
+      fetchWfPatients(),
+      fetchJsonWithTimeout('/api/v1/workflow/references', { headers: { Authorization: `Bearer ${session.token}` } }, 8000),
+    ]).then(([pts, rRes]) => {
       if (!alive) return;
-      const pts = pRes.data?.patients || [];
       const cols = rRes.data?.collectors || [];
       setWfPatients(pts);
       setCollectors(cols);
-      if (pts[0]?.patient_id) setAssignPatientId(cur => cur || pts[0].patient_id);
       if (cols[0]?.user_id) setAssignCollectorId(cur => cur || cols[0].user_id);
     }).catch(() => {});
     return () => { alive = false; };
   }, [session?.token, view]);
   async function handleAssignCollector(event) {
     event.preventDefault();
-    if (!session?.token || !assignPatientId || !assignCollectorId) return;
+    if (assigning || !session?.token || !patientToAssign || !assignCollectorId) return;
     setAssignStatusMsg('');
+    setAssigning(true);
     try {
       const { response, data } = await fetchJsonWithTimeout('/api/v1/workflow/assignments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
-        body: JSON.stringify({ patient_id: assignPatientId, collector_user_id: assignCollectorId, priority: assignPriority }),
+        body: JSON.stringify({ patient_id: patientToAssign, collector_user_id: assignCollectorId, priority: assignPriority }),
       }, 8000);
       if (!response.ok) throw new Error(data.detail || 'Could not assign collection task.');
-      setAssignStatusMsg(`Assigned ${assignPatientId} (${data.assignment?.assignment_id}) to sample collector.`);
+      setAssignStatusMsg(`Assigned ${patientToAssign} (${data.assignment?.assignment_id}) to sample collector.`);
     } catch (err) {
       setAssignStatusMsg(err.message || 'Assignment failed.');
     }
+    // Refresh after failures too: another worker may have assigned this patient.
+    try { setWfPatients(await fetchWfPatients()); } catch { /* keep the current list */ }
+    setAssigning(false);
   }
   const selectedId = searchParams.get('id');
   const selected = records.find(patient => patient.id === selectedId);
@@ -117,15 +128,22 @@ export default function AshaDashboard({ view = 'overview' }) {
     {session?.token && (view === 'overview' || view === 'patients') && collectors.length > 0 && (
       <section className="asha-panel" style={{ marginTop: '18px' }} aria-label={tr('Sample Collector Task Assignment')}>
         <div className="asha-panel-heading"><div><h2>{tr('Assign Sample Collection Task')}</h2><p>{tr('Assign consented registered patients to an authorized Sample Collector in SQLite.')}</p></div><span className="asha-count">{wfPatients.length} {tr('synced patients')}</span></div>
-        {wfPatients.length === 0 ? <p className="asha-empty">{tr('Register a patient with recorded consent to assign a sample collection task.')}</p> : (
+        {wfPatients.length === 0 ? <p className="asha-empty">{tr('Register a patient with recorded consent to assign a sample collection task.')}</p> : availablePatients.length === 0 ? <p className="asha-empty">{tr('All synced patients already have an active collection task. Register a new patient to assign another.')}</p> : (
           <form onSubmit={handleAssignCollector} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' }}>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Patient')}<select value={assignPatientId} onChange={e => setAssignPatientId(e.target.value)}>{wfPatients.map(p => <option key={p.patient_id} value={p.patient_id}>{p.patient_id} · {p.full_name} ({p.village})</option>)}</select></label>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Patient')}<select value={patientToAssign} onChange={e => setAssignPatientId(e.target.value)}>{availablePatients.map(p => <option key={p.patient_id} value={p.patient_id}>{p.patient_id} · {p.full_name} ({p.village})</option>)}</select></label>
             <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Collector')}<select value={assignCollectorId} onChange={e => setAssignCollectorId(e.target.value)}>{collectors.map(c => <option key={c.user_id} value={c.user_id}>{c.staff_id} · {c.full_name}</option>)}</select></label>
             <label style={{ display: 'grid', gap: '4px', fontSize: '.78rem', fontWeight: 600 }}>{tr('Priority')}<select value={assignPriority} onChange={e => setAssignPriority(e.target.value)}><option value="ROUTINE">ROUTINE</option><option value="HIGH">HIGH</option><option value="URGENT">URGENT</option></select></label>
-            <button type="submit" className="asha-primary">{tr('Assign collector')}</button>
+            <button type="submit" className="asha-primary" disabled={assigning}>{tr(assigning ? 'Assigning…' : 'Assign collector')}</button>
           </form>
         )}
         {assignStatusMsg && <p role="status" className="asha-clinical-note">{assignStatusMsg}</p>}
+        {assignedPatients.length > 0 && <div className="asha-active-tasks">
+          <h3>{tr('Active collection tasks')}</h3>
+          <ul>{assignedPatients.map(p => <li key={p.patient_id}>
+            <span><strong>{p.patient_id} · {p.full_name}</strong><small>{p.active_assignment.assignment_id} · {p.active_assignment.collector_name} · {p.active_assignment.priority}</small></span>
+            <span className="asha-status pending">{tr(p.active_assignment.status.replaceAll('_', ' '))}</span>
+          </li>)}</ul>
+        </div>}
       </section>
     )}
   </div>;

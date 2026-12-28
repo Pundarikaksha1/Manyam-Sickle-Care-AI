@@ -18,6 +18,7 @@ import StaffLogin from './StaffLogin';
 export { AuthProvider } from './supabaseAuth';
 
 const common = ['/blood-report', '/dashboard', '/genetics', '/emergency', '/settings', '/accessibility', '/lifemap', '/pain-map', '/health-kiosk'];
+// Order drives the login role switcher: it follows a sample through the care pathway.
 export const roles = [{
   id: 'asha',
   name: 'ASHA worker',
@@ -31,6 +32,19 @@ export const roles = [{
   paths: [...common, '/registration', '/screening', '/monitoring', '/map', '/camps', '/patients', '/referrals', '/follow-ups'],
   stats: [['24', 'Assigned villages'], ['18', 'Follow-ups due'], ['8', 'Visits this week']],
   actions: [['Register a patient', 'Create a consent-based sample record.', '/registration'], ['Start a screening', 'Record symptoms and referral guidance.', '/screening'], ['Plan your follow-ups', 'Review patient journeys and appointments.', '/monitoring']]
+}, {
+  id: 'collector',
+  name: 'Sample collector',
+  short: 'Sample collection custody',
+  icon: TestTube2,
+  color: '#14532d',
+  person: 'Sample Collector',
+  initials: 'SC',
+  title: 'Every sample traced from home to lab.',
+  description: 'Verify patient consent, record sterile collection, generate non-PII QR tags and transfer custody.',
+  paths: ['/dashboard', '/assigned-patients', '/collect', '/sample-identification', '/collection-history', '/sample-transfer', '/notifications', '/profile', '/settings'],
+  stats: [],
+  actions: []
 }, {
   id: 'lab',
   name: 'Laboratory technician',
@@ -83,19 +97,6 @@ export const roles = [{
   paths: ['/dashboard', '/staff-management', '/village-monitoring', '/camps', '/reports', '/map', '/settings', '/lifemap', '/accessibility', '/genetics', '/emergency', '/health-kiosk', '/history', '/analytics'],
   stats: [['2,840', 'Screenings completed'], ['24', 'Villages connected'], ['12', 'Healthcare teams']],
   actions: [['Community overview', 'Explore synthetic programme trends and activity.', '/dashboard'], ['Coordinate medical camps', 'Plan sample outreach with care teams.', '/camps'], ['Explore village coverage', 'Review aggregated synthetic coverage.', '/map']]
-}, {
-  id: 'collector',
-  name: 'Sample collector',
-  short: 'Sample collection custody',
-  icon: TestTube2,
-  color: '#14532d',
-  person: 'Sample Collector',
-  initials: 'SC',
-  title: 'Every sample traced from home to lab.',
-  description: 'Verify patient consent, record sterile collection, generate non-PII QR tags and transfer custody.',
-  paths: ['/dashboard', '/assigned-patients', '/collect', '/sample-identification', '/collection-history', '/sample-transfer', '/notifications', '/profile', '/settings'],
-  stats: [],
-  actions: []
 }];
 const loginPages = {
   asha: WorkerLogin,

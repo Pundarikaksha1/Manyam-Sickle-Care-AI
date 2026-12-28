@@ -59,5 +59,13 @@
 .asha-detail dd{font-size:.83rem;font-weight:700;margin:4px 0 0}
 .asha-detail p,.asha-clinical-note{font-size:.74rem;line-height:1.55;color:#597064;margin:14px 0 0}
 .asha-clinical-note{margin-top:20px}
+.asha-primary:disabled{opacity:.6;cursor:not-allowed}
+.asha-active-tasks{margin-top:20px}
+.asha-active-tasks h3{font-size:.85rem;color:var(--asha-dark);margin:0 0 6px}
+.asha-active-tasks ul{list-style:none;margin:0;padding:0}
+.asha-active-tasks li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #e8efe9}
+.asha-active-tasks strong,.asha-active-tasks small{display:block}
+.asha-active-tasks strong{font-size:.83rem}
+.asha-active-tasks small{font-size:.72rem;color:var(--asha-muted);margin-top:3px}
 @media(max-width:950px){.asha-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.asha-workspace .page{padding:24px 16px}.asha-workspace .topbar .language{display:inline-flex}.asha-workspace .topbar .language select{max-width:86px;font-size:.76rem}.asha-workspace .breadcrumb{font-size:.72rem}.asha-heading{align-items:stretch;flex-direction:column;gap:16px}.asha-primary{width:100%}.asha-stats{gap:10px;margin-bottom:20px}.asha-stat{min-height:132px;padding:14px}.asha-stat strong{font-size:1.55rem}.asha-stat>span:last-child{font-size:.76rem}.asha-panel{padding:18px 15px}.asha-panel-heading{align-items:flex-start;flex-direction:column;gap:9px}.asha-record{grid-template-columns:minmax(0,1fr) 18px;gap:6px}.asha-record .asha-status{grid-column:1;grid-row:2;margin-left:47px;max-width:none;width:max-content}.asha-record>svg{grid-column:2;grid-row:1/3}.asha-detail dl{grid-template-columns:1fr 1fr}}
