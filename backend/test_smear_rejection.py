@@ -137,6 +137,40 @@ class TestSmearValidationGate(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 422)
             self.assertIn("blood smear microscopy image", ctx.exception.detail)
 
+    def test_dim_erythrocytes_idb2_smear_is_accepted(self):
+        idb2_smear = (
+            REPO_ROOT
+            / "dataset"
+            / "Version 2, erythrocytesIDB 2017 (1)"
+            / "Version 2, erythrocytesIDB"
+            / "erythrocytesIDB2"
+            / "01erythrocytesIDB2"
+            / "source.jpg"
+        )
+        if idb2_smear.is_file():
+            result = main._run_single_analysis(idb2_smear.read_bytes(), filename="01_idb2.jpg")
+            self.assertIn(result["analysis_status"], {"POSITIVE", "NEGATIVE"})
+            self.assertGreater(result["detected_candidates"], 10)
+
+    def test_sharp_small_smear_screenshot_with_corner_badge_is_accepted(self):
+        with Image.open(BACKEND_DIR / "research_test_images" / "106.jpg") as im:
+            small = im.convert("RGB").resize((450, 354), Image.Resampling.LANCZOS)
+        # Simulate Google Lens / resolution corner badge overlay on a real smear screenshot
+        d = ImageDraw.Draw(small)
+        d.rectangle((365, 326, 450, 354), fill=(25, 25, 28))
+        d.ellipse((14, 306, 52, 344), fill=(40, 40, 44))
+        result = main._run_single_analysis(_to_png_bytes(small), filename="smear_screenshot.png")
+        self.assertIn(result["analysis_status"], {"POSITIVE", "NEGATIVE"})
+        self.assertGreater(result["detected_candidates"], 10)
+
+    def test_awareness_camp_photo_is_rejected(self):
+        camp_photo = REPO_ROOT / "public" / "awareness" / "community-health-camp.webp"
+        if camp_photo.is_file():
+            with self.assertRaises(HTTPException) as ctx:
+                main._run_single_analysis(camp_photo.read_bytes(), filename="community-health-camp.webp")
+            self.assertEqual(ctx.exception.status_code, 422)
+            self.assertIn("blood smear microscopy image", ctx.exception.detail)
+
 
 if __name__ == "__main__":
     unittest.main()

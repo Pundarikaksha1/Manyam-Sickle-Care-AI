@@ -658,7 +658,7 @@ NON_SMEAR_DETAIL = (
 
 
 def _check_plausible_blood_smear_visuals(image_path: Path) -> str | None:
-    """Fast pre-inference guard against blank, noisy, dark, or green non-smear images."""
+    """Fast pre-inference guard against blank, pure noise, pitch-black, or green non-smear images."""
     with Image.open(image_path) as img:
         rgb = np.asarray(img.convert("RGB"), dtype=np.uint8)
 
@@ -666,16 +666,18 @@ def _check_plausible_blood_smear_visuals(image_path: Path) -> str | None:
         return NON_SMEAR_DETAIL
 
     gray = rgb.mean(axis=2)
+    # Random noise has px_diff ~85; sharp downsampled blood smear screenshots can exceed 3.8 (up to ~15).
     px_diff = float(np.abs(np.diff(gray, axis=1)).mean())
-    if px_diff > 3.8:
+    if px_diff > 25.0:
         return NON_SMEAR_DETAIL
 
     non_vignette = rgb[gray >= 25]
     if len(non_vignette) == 0:
         return NON_SMEAR_DETAIL
 
-    bright_in_fov = float((non_vignette.mean(axis=1) >= 135).mean())
-    if bright_in_fov < 0.25:
+    # Accept dimmer microscope exposures (e.g. erythrocytesIDB2 mean ~110) while blocking pitch-black frames.
+    mean_in_fov = float(non_vignette.mean())
+    if mean_in_fov < 55.0:
         return NON_SMEAR_DETAIL
 
     r_ch = non_vignette[:, 0].astype(np.int16)
@@ -699,11 +701,11 @@ def _check_rbc_smear_evidence(result: dict) -> str | None:
     scores = [c.get("RBC Score (%)") for c in candidates if isinstance(c, dict) and c.get("RBC Score (%)") is not None]
     above_70 = sum(1 for s in scores if float(s) >= 70.0)
 
-    if detected < 10 or classified < 3 or above_70 < 4:
+    if detected < 8 or classified < 3 or above_70 < 4:
         return NON_SMEAR_DETAIL
     if detected >= 80 and (above_70 / detected) < 0.16:
         return NON_SMEAR_DETAIL
-    if detected >= 40 and (above_70 / detected) < 0.10 and classified < 10:
+    if detected >= 40 and (above_70 / detected) < 0.12:
         return NON_SMEAR_DETAIL
     return None
 
