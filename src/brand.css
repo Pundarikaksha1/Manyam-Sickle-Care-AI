@@ -1,66 +1,7 @@
-.brand.manyam-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: #12304a;
-  text-decoration: none;
-}
-
-.brand.manyam-brand.is-inverted {
-  color: #ffffff;
-}
-
-.manyam-brand-mark {
-  display: block;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-}
-
-.manyam-brand-wordmark {
-  display: flex;
-  flex-direction: column;
-  font-family: 'Inter', 'Noto Sans Telugu', sans-serif;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-
-.manyam-brand .brand-sub {
-  display: block;
-  font-family: 'Inter', 'Noto Sans Telugu', sans-serif;
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: #087f8c;
-  margin-top: 1px;
-}
-
-.manyam-brand.is-inverted .brand-sub {
-  color: #cff8ff;
-}
-
-.sidebar > .manyam-brand {
-  margin-left: 4px;
-  margin-right: 4px;
-}
-
-@media (max-width: 720px) {
-  .manyam-brand-mark {
-    width: 32px;
-    height: 32px;
-  }
-  .manyam-brand-wordmark {
-    font-size: 0.82rem;
-  }
-  .manyam-brand .brand-sub {
-    font-size: 0.65rem;
-  }
-  .brand.manyam-brand {
-    gap: 8px;
-  }
-}
+.brand.manyam-brand{gap:10px;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.manyam-brand-mark{display:block;width:44px;height:48px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 2px 8px #14b8a612)}
+.manyam-brand-wordmark{display:block;font-family:Manrope,Inter,sans-serif;font-size:1.4rem;font-weight:800;line-height:1.1;letter-spacing:-.05em}
+.manyam-brand .brand-sub{font-family:Inter,sans-serif;font-size:.55rem;font-weight:500;letter-spacing:.17em;margin-top:7px}
+.manyam-brand .brand-sub b{font-weight:700;color:#14b8a6;letter-spacing:.02em}
+.sidebar>.manyam-brand{margin-left:8px;margin-right:8px}
+@media(max-width:720px){.manyam-brand-mark{width:36px;height:40px}.manyam-brand-wordmark{font-size:1.3rem}.manyam-brand .brand-sub{font-size:.5rem}.brand.manyam-brand{gap:8px}}

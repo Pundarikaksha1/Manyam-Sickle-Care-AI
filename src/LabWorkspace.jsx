@@ -283,125 +283,20 @@ function DemoNote() {
 }
 function SampleTable({ samples, action = false, onReceive }) {
   const { tr } = useI18n();
-  return <div className="lab-table-wrap"><table className="lab-table"><thead><tr><th>{tr('Sample ID')}</th><th>{tr('Patient ID')}</th><th>{tr('Collection date')}</th><th>{tr('Source')}</th><th>{tr('Sample status')}</th>{action && <th>{tr('Action')}</th>}</tr></thead><tbody>{samples.map(sample => <tr key={sample.sampleId}><td data-label={tr('Sample ID')} className="st-mono"><strong>{sample.sampleId}</strong></td><td data-label={tr('Patient ID')} className="st-mono">{sample.patientId}</td><td data-label={tr('Collection date')} className="st-num">{sample.collectionDate}</td><td data-label={tr('Source')}>{tr(sample.source || 'Lab intake')}</td><td data-label={tr('Sample status')}><Status tone={sample.submitted ? 'done' : sample.result ? 'ready' : 'neutral'}>{tr(processingStatus(sample))}</Status></td>{action && <td data-label={tr('Action')}>{sample.status === 'Awaiting collection' ? onReceive ? <button type="button" className="lab-action-btn is-outline" onClick={() => onReceive(sample.sampleId)}>{tr('Mark received')}</button> : null : <Link className="lab-action-btn" to={`/analysis?sample=${encodeURIComponent(sample.sampleId)}`}>{tr('Open Workspace')}</Link>}</td>}</tr>)}</tbody></table></div>;
+  return <div className="lab-table-wrap"><table className="lab-table"><thead><tr><th>{tr('Sample ID')}</th><th>{tr('Patient ID')}</th><th>{tr('Collection date')}</th><th>{tr('Processing status')}</th>{action && <th><span className="sr-only">{tr('Action')}</span></th>}</tr></thead><tbody>{samples.map(sample => <tr key={sample.sampleId}><td data-label={tr('Sample ID')}><strong>{sample.sampleId}</strong></td><td data-label={tr('Patient ID')}>{sample.patientId}</td><td data-label={tr('Collection date')}>{sample.collectionDate}</td><td data-label={tr('Processing status')}><Status tone={sample.submitted ? 'done' : sample.result ? 'ready' : 'neutral'}>{tr(processingStatus(sample))}</Status></td>{action && <td data-label={tr('Action')}>{sample.status === 'Awaiting collection' ? onReceive ? <button type="button" className="lab-row-link" onClick={() => onReceive(sample.sampleId)}>{tr('Mark received')}</button> : null : <Link className="lab-row-link" to={`/analysis?sample=${encodeURIComponent(sample.sampleId)}`}>{tr('Open sample')}<ArrowRight size={16} aria-hidden="true" /></Link>}</td>}</tr>)}</tbody></table></div>;
 }
 
 function Dashboard() {
   const { tr } = useI18n();
-  const { samples, update } = useLab();
+  const { samples } = useLab();
   const recent = [...samples].sort((a, b) => b.collectionDate.localeCompare(a.collectionDate)).slice(0, 5);
-  const active = recent.find(sample => !sample.submitted && sample.status === 'Received') || recent[0] || samples[0];
   const stats = [
-    [samples.filter(sample => sample.status === 'Received').length, 'Samples received', 'primary'],
-    [samples.filter(sample => sample.status === 'Awaiting collection').length, 'Verification pending', 'warning'],
-    [samples.filter(sample => !sample.analysis && sample.status === 'Received').length, 'Smear prep pending', 'primary'],
-    [samples.filter(sample => !sample.analysis).length, 'Images awaiting upload', 'primary'],
-    [samples.filter(sample => sample.analysis && !sample.result).length, 'AI processing', 'teal'],
-    [samples.filter(sample => sample.result && !sample.submitted).length, 'Doctor review pending', 'success'],
+    [FlaskConical, samples.filter(sample => sample.status === 'Received').length, 'Samples received'],
+    [Microscope, samples.filter(sample => sample.status === 'Received' && !sample.analysis).length, 'Pending analysis'],
+    [CheckCircle2, samples.filter(sample => sample.analysis).length, 'Completed screenings'],
+    [FileText, samples.filter(sample => sample.result && !sample.submitted).length, 'Pending reports'],
   ];
-  const stepDone = active
-    ? [
-        true,
-        active.status === 'Received',
-        Boolean(active.verified || active.analysis || active.result),
-        Boolean(active.analysis),
-        Boolean(active.analysis),
-        Boolean(active.analysis),
-        Boolean(active.submitted),
-      ]
-    : [false, false, false, false, false, false, false];
-  const stepPending = active && !active.submitted && Boolean(active.result);
-  const journeySteps = [
-    '1. Sample Received',
-    '2. Verified',
-    '3. Smear Prepared',
-    '4. Image Uploaded',
-    '5. Quality Approved',
-    '6. AI Analysis Completed',
-    '7. Doctor Review Pending',
-  ];
-  return <div className="lab-page">
-    <header className="lab-heading">
-      <div>
-        <h1>{tr('Laboratory dashboard')}</h1>
-        <p>{tr('Track sample intake, verification, smear preparation, AI screening and reports.')}</p>
-      </div>
-    </header>
-    <section className="lab-stats" aria-label={tr('Laboratory statistics')}>
-      {stats.map(([value, label, tone]) => <article className="lab-stat" key={label}>
-        <span className="lab-stat-label">{tr(label)}</span>
-        <strong className={`st-num is-${value > 0 ? tone : 'primary'}`}>{value}</strong>
-      </article>)}
-    </section>
-
-    {active && <section className="lab-card lab-journey-card" aria-label={tr('Sample journey tracker')}>
-      <div className="lab-journey-head">
-        <h2>{tr('Sample Journey Tracker')} — <span className="st-mono">{active.sampleId}</span></h2>
-        <span className="st-mono lab-muted-inline">{active.patientId}</span>
-      </div>
-      <div className="lab-journey-steps">
-        {journeySteps.map((step, i) => <span key={step} className={`lab-journey-pill${stepDone[i] ? ' is-done' : i === 6 && stepPending ? ' is-pending' : ''}`}>{tr(step)}</span>)}
-      </div>
-      <div className="lab-mobile-cta">
-        <Link className="st-btn-primary" to={`/analysis?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Open Upload & AI Workspace')}</Link>
-      </div>
-    </section>}
-
-    <section className="lab-card lab-desktop-section">
-      <div className="lab-section-heading">
-        <div>
-          <h2>{tr('Incoming Samples')}</h2>
-          <p>{tr('Samples handed over by authorized collectors to Paderu PHC Diagnostic Lab.')}</p>
-        </div>
-        <Link className="lab-inline-link" to="/samples">{tr('View blood samples')}<ArrowRight size={15} aria-hidden="true" /></Link>
-      </div>
-      <SampleTable samples={recent} action />
-    </section>
-
-    {active && <div className="lab-two-col lab-desktop-section">
-      <section className="lab-card">
-        <div className="lab-section-heading">
-          <div>
-            <h2>{tr('Sample Verification')}</h2>
-            <p>{tr('Verify sample identity and label integrity before smear digitization.')}</p>
-          </div>
-          <span className="st-badge st-badge-info st-mono">{active.sampleId}</span>
-        </div>
-        <div className="lab-mini-grid">
-          <div><small>{tr('Patient Identity Match')}</small><strong className="st-mono">{active.patientId}</strong></div>
-          <div><small>{tr('Collection Source')}</small><strong>{tr(active.source)}</strong></div>
-          <div><small>{tr('Collection Date')}</small><strong className="st-num">{active.collectionDate}</strong></div>
-          <div><small>{tr('Current Status')}</small><strong>{tr(active.status)}</strong></div>
-        </div>
-        <div className="lab-verify-actions">
-          <button type="button" className="st-btn-secondary" onClick={() => update(active.sampleId, { status: 'Received', verified: true })}>{tr('Accept Sample')}</button>
-          <Link className="st-btn-outline" to="/samples">{tr('Open Intake Queue')}</Link>
-        </div>
-      </section>
-
-      <section className="lab-card">
-        <div className="lab-section-heading">
-          <div>
-            <h2>{tr('Smear Preparation & AI Triage')}</h2>
-            <p>{tr('Peripheral blood smear staining, slide capture, and research screening.')}</p>
-          </div>
-          <span className={`st-badge ${active.analysis ? 'st-badge-success' : 'st-badge-warning'}`}>{tr(active.analysis ? 'Screened' : 'Ready')}</span>
-        </div>
-        <div className="lab-mini-grid">
-          <div><small>{tr('Sample ID')}</small><strong className="st-mono">{active.sampleId}</strong></div>
-          <div><small>{tr('Lab Result')}</small><strong>{tr(active.result?.test || 'Pending')}</strong></div>
-          <div><small>{tr('AI Screening')}</small><strong>{tr(active.analysis ? 'Complete' : 'Not run')}</strong></div>
-          <div><small>{tr('Doctor Handoff')}</small><strong>{tr(active.submitted ? 'Submitted' : 'Pending')}</strong></div>
-        </div>
-        <div className="lab-verify-actions">
-          <Link className="st-btn-primary" to={`/analysis?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Open Microscopy & AI')}</Link>
-          <Link className="st-btn-outline" to={`/lab-results?sample=${encodeURIComponent(active.sampleId)}`}>{tr('Enter Lab Result')}</Link>
-        </div>
-      </section>
-    </div>}
-
-    <DemoNote />
-  </div>;
+  return <div className="lab-page"><PageHeader eyebrow="LAB TECHNICIAN WORKSPACE" title="Laboratory dashboard" description="Track sample intake, screening previews and reports in one place." /><DemoNote /><section className="lab-stats" aria-label={tr('Laboratory statistics')}>{stats.map(([Icon, value, label]) => <article className="lab-stat" key={label}><span className="lab-stat-icon"><Icon size={21} aria-hidden="true" /></span><strong>{value}</strong><span>{tr(label)}</span></article>)}</section><section className="lab-card"><div className="lab-section-heading"><div><h2>{tr('Recent samples')}</h2><p>{tr('Processing status for the latest sample records.')}</p></div><Link className="lab-inline-link" to="/samples">{tr('View blood samples')}<ArrowRight size={16} aria-hidden="true" /></Link></div><SampleTable samples={recent} action /></section></div>;
 }
 
 function BloodSamples() {

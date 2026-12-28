@@ -14,7 +14,6 @@ import '@fontsource/manrope/700.css';
 import '@fontsource/manrope/800.css';
 import '@fontsource/noto-sans-telugu/400.css';
 import './style.css';
-import './stitch-tokens.css';
 import './locales/locale.css';
 import './community/community.css';
 import {Ctx,useApp} from './appContext';
@@ -183,85 +182,68 @@ function Cells({
     }, (_, i) => <span key={i} className={'blood-cell cell-' + i + (i === 2 || i === 6 ? ' sickle' : '')} />))}<div className="cell-caption"><span className="live-dot" />{translateUI(" HUMAN BIOLOGY, BETTER UNDERSTOOD")}</div></div>;
 }
 function Landing() {
-  return <ReferenceLanding />;
-}
+  const { tr: translateUI } = useI18n();
+  const { role } = useAuth();
+  return (
+    <ReferenceLanding>
+      <section className="impact" id="mission">
+        <div className="section-intro">
+          <div>
+            <span className="eyebrow teal">{translateUI("A HEALTHIER TOMORROW STARTS HERE")}</span>
+            <h2>{translateUI("Care beyond the last mile.")}</h2>
+          </div>
+          <p>{translateUI("From the first conversation to a timely referral,")}<br />{translateUI("a simpler way to bring care closer to home.")}</p>
+        </div>
+        <div className="impact-grid">
+          {[['2,840', 'Screenings completed', 'Across our sample programme'], ['24', 'Villages connected', 'Reaching remote communities'], ['96%', 'Referral follow-through', 'A shared commitment to continuity'], ['12', 'Healthcare teams', 'Working together, every step']].map(([n, l, d]) => (
+            <div key={l}>
+              <strong>{translateUI(n)}</strong>
+              <h3>{translateUI(l)}</h3>
+              <p>{translateUI(d)}</p>
+            </div>
+          ))}
+        </div>
+        <p className="sample-caption">{translateUI("Illustrative sample data · These figures do not represent real programme outcomes.")}</p>
+      </section>
 
-const stitchRoleMeta = {
-  asha: {
-    brandSub: 'ASHA Field Portal',
-    title: 'Namaste, ASHA Worker',
-    mobileTitle: 'Namaste, ASHA Worker',
-    fallbackSub: 'Village: Gondipalli · Paderu PHC',
-    scope: '',
-    scopeTone: '',
-    showTheme: false,
-    mobileTabs: [
-      ['Dashboard', '/dashboard', LayoutDashboard],
-      ['Register', '/registration', Users],
-      ['Tracking', '/patients', ClipboardList],
-      ['Follow-up', '/follow-ups', Calendar],
-    ],
-  },
-  lab: {
-    brandSub: 'Laboratory Portal',
-    title: 'Laboratory Processing & AI Screening',
-    mobileTitle: 'Laboratory Portal',
-    fallbackSub: 'Paderu PHC Diagnostic Lab',
-    scope: 'Model: MobileNetV3-Small',
-    scopeTone: '',
-    showTheme: false,
-    mobileTabs: [
-      ['Home', '/dashboard', LayoutDashboard],
-      ['Verify', '/samples', Droplets],
-      ['Upload & AI', '/analysis', Microscope],
-      ['Reports', '/reports', FileText],
-    ],
-  },
-  doctor: {
-    brandSub: 'Doctor Clinical Portal',
-    title: 'Clinical Review & Assessment',
-    mobileTitle: 'Doctor Clinical Portal',
-    fallbackSub: 'Medical Officer · Paderu Area Hospital',
-    scope: '',
-    scopeTone: '',
-    showTheme: false,
-    mobileTabs: [
-      ['Home', '/dashboard', LayoutDashboard],
-      ['Pending', '/reports', FileText],
-      ['Review', '/clinical-assessment', Stethoscope],
-    ],
-  },
-  phc: {
-    brandSub: 'PHC Medical Officer',
-    title: 'PHC Screening & Escalation Monitoring',
-    mobileTitle: 'PHC Medical Officer',
-    fallbackSub: 'Paderu PHC Cluster · Alluri Sitarama Raju District',
-    scope: 'Monitoring & Escalation Scope',
-    scopeTone: '',
-    showTheme: false,
-    mobileTabs: [
-      ['Overview', '/dashboard', LayoutDashboard],
-      ['Villages', '/phc-villages', MapPin],
-      ['Workers', '/phc-asha-workers', Users],
-      ['Referrals', '/phc-referrals', ClipboardList],
-    ],
-  },
-  admin: {
-    brandSub: 'Platform Administration',
-    title: 'Centralized Platform Administration',
-    mobileTitle: 'Platform Admin',
-    fallbackSub: 'District System Governance · ASR District',
-    scope: 'Clinical Edits Restricted',
-    scopeTone: 'is-warning',
-    showTheme: false,
-    mobileTabs: [
-      ['Overview', '/dashboard', LayoutDashboard],
-      ['Users', '/staff-management', Users],
-      ['Villages', '/village-monitoring', MapPin],
-      ['Reports', '/reports', FileText],
-    ],
-  },
-};
+      <section className="how" id="how">
+        <div>
+          <span className="eyebrow teal">{translateUI("SIMPLE STEPS. MEANINGFUL CARE.")}</span>
+          <h2>{translateUI("A connected journey,")}<br />{translateUI("from screening to support.")}</h2>
+          <p>{translateUI("Designed alongside the needs of community health workers, with accessible tools for every stage.")}</p>
+          {canAccess(role, '/registration') && (
+            <Link className="text-link" to="/registration">
+              {translateUI("Begin a patient journey ")}
+              <ChevronRight size={18} />
+            </Link>
+          )}
+        </div>
+        <div className="journey">
+          {[[Users, 'Register with consent', 'Create a sample health record, even while offline.'], [Microscope, 'Screen and refer', 'Record symptoms and organise clinical screening.'], [HeartPulse, 'Stay connected', 'Track reports, referrals and the next follow-up.']].map(([Icon, t, p]) => (
+            <article key={t}>
+              <span><Icon size={23} /></span>
+              <div>
+                <h3>{translateUI(t)}</h3>
+                <p>{translateUI(p)}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="closing">
+        <div>
+          <span className="eyebrow">{translateUI("TECHNOLOGY WITH A HUMAN HEART")}</span>
+          <h2>{translateUI("Every village. Every family.")}<br />{translateUI("Every possibility.")}</h2>
+        </div>
+        <Link className="btn" to="/dashboard">
+          {translateUI("Enter the care workspace ")}
+          <LayoutDashboard size={18} />
+        </Link>
+      </section>
+    </ReferenceLanding>
+  );
+}
 
 function Shell() {
   const {
@@ -286,69 +268,12 @@ function Shell() {
     [notifications, setNotifications] = useState(false),
     [unread, setUnread] = useState(true);
   const isAdmin = role?.id === 'admin';
-  const roleMeta = role?.id ? stitchRoleMeta[role.id] : null;
-  const isStitchRole = Boolean(roleMeta);
   const workspaceNav = { admin: adminNav, asha: ashaNav, lab: labNav, doctor: doctorNav, phc: phcNav }[role?.id] || nav;
   const current = [...workspaceNav,...communityNav].find(n => n[1] === loc.pathname) || workspaceNav[0];
-  const todayLabel = new Intl.DateTimeFormat(uiLocale === 'te-IN' ? 'te-IN' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
-  const topbarSub = role ? `${role.person}${role.staffId ? ` (${role.staffId})` : ''} · ${translateUI(roleMeta?.fallbackSub || role.short)}` : translateUI('Community Knowledge Centre');
-  return <div className={'workspace ' + (role?.id === 'asha' ? 'asha-workspace' : role?.id === 'lab' ? 'lab-workspace' : role?.id === 'doctor' ? 'doctor-workspace' : role?.id === 'phc' ? 'phc-workspace' : isAdmin ? 'admin-workspace' : '')}>
-    <aside className={menu ? 'sidebar open' : 'sidebar'}>
-      <Brand subtitle={translateUI(roleMeta?.brandSub || 'ASR District Public Health')} />
-      <div className="workspace-label">{translateUI(role ? role.short.toUpperCase() : 'COMMUNITY KNOWLEDGE CENTRE')}</div>
-      <nav>{translateUI(workspaceNav.filter(([, path]) => role ? canAccess(role, path) : publicPaths.includes(path)).map(([name, path, Icon], i) => <React.Fragment key={path}>{translateUI(path === '/emergency' && <div className="nav-separator" />)}<Link onClick={() => setMenu(false)} className={loc.pathname === path ? 'active' : ''} to={path}><Icon size={18} /><span>{translateUI(lang === 'te' && i === 0 ? 'అవలోకనం' : name)}</span>{translateUI(path === '/analysis' && <b className="new-tag" aria-hidden="true">{translateUI("AI")}</b>)}</Link></React.Fragment>))}</nav>
-      <div className="sidebar-bottom"><ShieldCheck size={20} /><div>{translateUI("Designed for care")}<small>{translateUI("Workspace · No real patient data")}</small></div></div>
-      <Link className="logout" to={role ? '/login/asha' : '/login'} onClick={role ? event => { event.preventDefault(); navigate('/login/asha', { replace: true }); signOut(); } : undefined}><LogOut size={17} /> {translateUI(role ? 'Sign out' : 'Choose your login')}</Link>
-    </aside>
-    {translateUI(menu && <button className="scrim" onClick={() => setMenu(false)} aria-label={translateUI("Close navigation")} />)}
-    <div className="workspace-main">
-      <header className="topbar">
-        <div className="st-topbar-left">
-          <button className="icon-btn mobile-menu" onClick={() => setMenu(!menu)} aria-label={translateUI("Open navigation")}><Menu size={20} /></button>
-          {isStitchRole ? (
-            <div className="st-topbar-meta">
-              <p className="st-topbar-title">
-                <span className="st-title-desktop">{translateUI(roleMeta.title)}</span>
-                <span className="st-title-mobile">{translateUI(roleMeta.mobileTitle || roleMeta.title)}</span>
-              </p>
-              <span className="st-topbar-sub">{topbarSub}</span>
-            </div>
-          ) : null}
-          <div className={isStitchRole ? 'breadcrumb sr-only' : 'breadcrumb'}>{translateUI("Workspace ")}<ChevronRight size={14} /><b>{translateUI(current[0])}</b></div>
-        </div>
-        <div className="top-actions">
-          {isStitchRole ? (
-            <>
-              {roleMeta.scope && <span className={`st-scope-pill${roleMeta.scopeTone ? ` ${roleMeta.scopeTone}` : ''}`}>{translateUI(roleMeta.scope)}</span>}
-              <span className="st-topbar-date">{todayLabel}</span>
-              <Language />
-              <Link to="/settings" className="st-profile-link" aria-label={translateUI("Session profile")} title={translateUI(role.name)}>
-                <span className="avatar">{translateUI(role.initials)}</span>
-                <span className="st-profile-label">{translateUI("Profile")}</span>
-              </Link>
-            </>
-          ) : (
-            <>
-              {translateUI(canAccess(role, '/monitoring') && <div className="global-search"><Search size={17} /><input placeholder={translateUI("Search patients, villages…")} aria-label={translateUI("Global search")} value={query} onChange={e => setQuery(e.target.value)} />{translateUI(query && <div className="search-results">{translateUI(records.filter(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())).map(p => <Link key={p.id} to="/monitoring" onClick={() => setQuery('')}>{translateUI(p.name)}<small>{translateUI(p.id)}{translateUI(" · ")}{translateUI(p.village)}</small></Link>))}{translateUI(!records.some(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())) && <p>{translateUI("No matching records")}</p>)}</div>)}</div>)}
-              <span className={'connection ' + (offline ? 'offline' : '')}>{translateUI(offline ? <WifiOff size={15} /> : <Wifi size={15} />)}<span>{translateUI(offline ? 'Offline mode' : 'Online')}</span></span>
-              <Language />
-              <button className="icon-btn" aria-label={translateUI("Toggle theme")} onClick={() => setDark(!dark)}>{translateUI(dark ? <Sun size={18} /> : <Moon size={18} />)}</button>
-              {translateUI(role && <div className="notification-wrap"><button className="icon-btn" aria-label={translateUI("Notifications")} onClick={() => setNotifications(!notifications)}><Bell size={19} />{translateUI(unread && <i />)}</button>{translateUI(notifications && <div className="notification-panel"><h3>{translateUI("Notifications")}</h3><p>{translateUI("3 sample follow-ups need attention.")}</p><p>{translateUI("Araku outreach camp · 02 December")}</p><Button secondary onClick={() => { setUnread(false); setNotifications(false); }}>{translateUI("Mark all as read")}</Button></div>)}</div>)}
-              {translateUI(role ? <Link to="/settings" className="avatar" aria-label={translateUI("Session profile")} title={translateUI(role.name)}>{translateUI(role.initials)}</Link> : <Link className="public-session" to="/login">{translateUI("Sign in")}</Link>)}
-            </>
-          )}
-        </div>
-      </header>
-      {roleMeta && (
-        <nav className="stitch-mobile-tabs" aria-label={translateUI("Quick views")}>
-          {roleMeta.mobileTabs.map(([label, path]) => (
-            <Link key={path} to={path} className={loc.pathname === path ? 'active' : ''}>{translateUI(label)}</Link>
-          ))}
-        </nav>
-      )}
-      {authError && <p className="login-error" role="alert">{translateUI(authError)}</p>}
-      {!isStitchRole && <div className="sample-banner"><ShieldCheck size={14} />{translateUI(" Workspace ")}<span>{translateUI("All patient records and clinical services are simulated.")}</span></div>}
-      <motion.main key={loc.pathname} initial={{
+  return <div className={'workspace ' + (role?.id === 'asha' ? 'asha-workspace' : role?.id === 'lab' ? 'lab-workspace' : role?.id === 'doctor' ? 'doctor-workspace' : role?.id === 'phc' ? 'phc-workspace' : isAdmin ? 'admin-workspace' : '')}><aside className={menu ? 'sidebar open' : 'sidebar'}><Brand /><div className="workspace-label">{translateUI(role ? role.short.toUpperCase() : 'COMMUNITY KNOWLEDGE CENTRE')}</div><nav>{translateUI(workspaceNav.filter(([, path]) => role ? canAccess(role, path) : publicPaths.includes(path)).map(([name, path, Icon], i) => <React.Fragment key={path}>{translateUI(path === '/emergency' && <div className="nav-separator" />)}<Link onClick={() => setMenu(false)} className={loc.pathname === path ? 'active' : ''} to={path}><Icon size={19} /><span>{translateUI(lang === 'te' && i === 0 ? 'అవలోకనం' : name)}</span>{translateUI(path === '/analysis' && <b className="new-tag" aria-hidden="true">{translateUI("AI")}</b>)}</Link></React.Fragment>))}</nav><div className="sidebar-bottom"><ShieldCheck size={22} /><div>{translateUI("Designed for care")}<small>{translateUI("Workspace · No real patient data")}</small></div></div><Link className="logout" to={role ? '/login/asha' : '/login'} onClick={role ? event => { event.preventDefault(); navigate('/login/asha', { replace: true }); signOut(); } : undefined}><LogOut size={17} /> {translateUI(role ? 'Sign out' : 'Choose your login')}</Link></aside>{translateUI(menu && <button className="scrim" onClick={() => setMenu(false)} aria-label={translateUI("Close navigation")} />)}<div className="workspace-main"><header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMenu(!menu)} aria-label={translateUI("Open navigation")}><Menu /></button><div className="breadcrumb">{translateUI("Workspace ")}<ChevronRight size={14} /><b>{translateUI(current[0])}</b></div><div className="top-actions">{isAdmin ? <Language /> : <>{translateUI(canAccess(role, '/monitoring') && <div className="global-search"><Search size={17} /><input placeholder={translateUI("Search patients, villages…")} aria-label={translateUI("Global search")} value={query} onChange={e => setQuery(e.target.value)} />{translateUI(query && <div className="search-results">{translateUI(records.filter(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())).map(p => <Link key={p.id} to="/monitoring" onClick={() => setQuery('')}>{translateUI(p.name)}<small>{translateUI(p.id)}{translateUI(" · ")}{translateUI(p.village)}</small></Link>))}{translateUI(!records.some(p => (p.name + p.id + p.village).toLowerCase().includes(query.toLowerCase())) && <p>{translateUI("No matching records")}</p>)}</div>)}</div>)}<span className={'connection ' + (offline ? 'offline' : '')}>{translateUI(offline ? <WifiOff size={15} /> : <Wifi size={15} />)}<span>{translateUI(offline ? 'Offline mode' : 'Online')}</span></span><Language /><button className="icon-btn" aria-label={translateUI("Toggle theme")} onClick={() => setDark(!dark)}>{translateUI(dark ? <Sun size={18} /> : <Moon size={18} />)}</button>{translateUI(role && <div className="notification-wrap"><button className="icon-btn" aria-label={translateUI("Notifications")} onClick={() => setNotifications(!notifications)}><Bell size={19} />{translateUI(unread && <i />)}</button>{translateUI(notifications && <div className="notification-panel"><h3>{translateUI("Notifications")}</h3><p>{translateUI("3 sample follow-ups need attention.")}</p><p>{translateUI("Araku outreach camp · 02 December")}</p><Button secondary onClick={() => {
+                setUnread(false);
+                setNotifications(false);
+              }}>{translateUI("Mark all as read")}</Button></div>)}</div>)}{translateUI(role ? <Link to="/settings" className="avatar" aria-label={translateUI("Session profile")} title={translateUI(role.name)}>{translateUI(role.initials)}</Link> : <Link className="public-session" to="/login">{translateUI("Sign in")}</Link>)}</>}</div></header>{authError && <p className="login-error" role="alert">{translateUI(authError)}</p>}{!isAdmin && <div className="sample-banner"><ShieldCheck size={14} />{translateUI(" Workspace ")}<span>{translateUI("All patient records and clinical services are simulated.")}</span></div>}<motion.main key={loc.pathname} initial={{
         opacity: 0,
         y: 6
       }} animate={{
@@ -356,20 +281,7 @@ function Shell() {
         y: 0
       }} transition={{
         duration: .2
-      }} className="page"><React.Suspense fallback={<LoadingModule/>}><Routes><Route path="dashboard" element={role?.id === 'doctor' ? <DoctorWorkspace /> : role?.id === 'lab' ? <LabWorkspace /> : role?.id === 'asha' ? <AshaDashboard /> : role?.id === 'phc' ? <PhcWorkspace /> : isAdmin ? <AdminWorkspace /> : <RoleDashboard />} /><Route path="phc-villages" element={<PhcWorkspace view="villages" />} /><Route path="phc-asha-workers" element={<PhcWorkspace view="workers" />} /><Route path="phc-referrals" element={<PhcWorkspace view="referrals" />} /><Route path="phc-camps" element={<PhcWorkspace view="camps" />} /><Route path="staff-management" element={<AdminWorkspace view="staff" />} /><Route path="village-monitoring" element={<AdminWorkspace view="villages" />} /><Route path="patients" element={<AshaDashboard view="patients" />} /><Route path="referrals" element={<AshaDashboard view="referrals" />} /><Route path="follow-ups" element={<AshaDashboard view="followups" />} /><Route path="doctor-patients" element={<DoctorWorkspace view="patients" />} /><Route path="clinical-assessment" element={<DoctorWorkspace view="assessment" />} /><Route path="doctor-follow-ups" element={<DoctorWorkspace view="followups" />} /><Route path="samples" element={<LabWorkspace view="samples" />} /><Route path="lab-results" element={<LabWorkspace view="results" />} /><Route path="registration" element={<Registration />} /><Route path="screening" element={<Screening />} /><Route path="analysis" element={role?.id === 'lab' ? <LabWorkspace view="analysis" /> : <Analysis />} /><Route path="history" element={<AnalysisHistoryReview />} /><Route path="analytics" element={<ResearchAnalytics />} /><Route path="reports" element={role?.id === 'doctor' ? <DoctorWorkspace view="reports" /> : role?.id === 'lab' ? <LabWorkspace view="reports" /> : isAdmin ? <AdminWorkspace view="reports" /> : <Reports />} /><Route path="blood-report" element={<BloodReportPage />} /><Route path="genetics" element={<Genetics />} /><Route path="map" element={isAdmin ? <Navigate to="/village-monitoring" replace /> : <VillageMap />} /><Route path="monitoring" element={<Monitoring />} /><Route path="camps" element={isAdmin ? <AdminWorkspace view="camps" /> : <Camps />} /><Route path="emergency" element={<Emergency />} /><Route path="settings" element={<Preferences />} /><Route path="accessibility" element={<AccessibilityPage/>}/><Route path="lifemap" element={<LifeMapDashboard/>}/><Route path="pain-map" element={<PainMapPage/>}/><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes></React.Suspense></motion.main>
-      <div className="workspace-footer">{translateUI("Manyam SickleCare AI ")}<span>{translateUI("Thoughtfully built for healthier communities")}</span><ShieldCheck size={14} />{translateUI(" Synthetic data")}</div>
-      {roleMeta && (
-        <nav className="stitch-bottom-nav" aria-label={translateUI("Primary navigation")}>
-          {roleMeta.mobileTabs.map(([label, path, Icon]) => (
-            <Link key={path} to={path} className={loc.pathname === path ? 'active' : ''}>
-              <Icon size={19} aria-hidden="true" />
-              <span>{translateUI(label)}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-    </div>
-  </div>;
+      }} className="page"><React.Suspense fallback={<LoadingModule/>}><Routes><Route path="dashboard" element={role?.id === 'doctor' ? <DoctorWorkspace /> : role?.id === 'lab' ? <LabWorkspace /> : role?.id === 'asha' ? <AshaDashboard /> : role?.id === 'phc' ? <PhcWorkspace /> : isAdmin ? <AdminWorkspace /> : <RoleDashboard />} /><Route path="phc-villages" element={<PhcWorkspace view="villages" />} /><Route path="phc-asha-workers" element={<PhcWorkspace view="workers" />} /><Route path="phc-referrals" element={<PhcWorkspace view="referrals" />} /><Route path="phc-camps" element={<PhcWorkspace view="camps" />} /><Route path="staff-management" element={<AdminWorkspace view="staff" />} /><Route path="village-monitoring" element={<AdminWorkspace view="villages" />} /><Route path="patients" element={<AshaDashboard view="patients" />} /><Route path="referrals" element={<AshaDashboard view="referrals" />} /><Route path="follow-ups" element={<AshaDashboard view="followups" />} /><Route path="doctor-patients" element={<DoctorWorkspace view="patients" />} /><Route path="clinical-assessment" element={<DoctorWorkspace view="assessment" />} /><Route path="doctor-follow-ups" element={<DoctorWorkspace view="followups" />} /><Route path="samples" element={<LabWorkspace view="samples" />} /><Route path="lab-results" element={<LabWorkspace view="results" />} /><Route path="registration" element={<Registration />} /><Route path="screening" element={<Screening />} /><Route path="analysis" element={role?.id === 'lab' ? <LabWorkspace view="analysis" /> : <Analysis />} /><Route path="history" element={<AnalysisHistoryReview />} /><Route path="analytics" element={<ResearchAnalytics />} /><Route path="reports" element={role?.id === 'doctor' ? <DoctorWorkspace view="reports" /> : role?.id === 'lab' ? <LabWorkspace view="reports" /> : isAdmin ? <AdminWorkspace view="reports" /> : <Reports />} /><Route path="blood-report" element={<BloodReportPage />} /><Route path="genetics" element={<Genetics />} /><Route path="map" element={isAdmin ? <Navigate to="/village-monitoring" replace /> : <VillageMap />} /><Route path="monitoring" element={<Monitoring />} /><Route path="camps" element={isAdmin ? <AdminWorkspace view="camps" /> : <Camps />} /><Route path="emergency" element={<Emergency />} /><Route path="settings" element={<Preferences />} /><Route path="accessibility" element={<AccessibilityPage/>}/><Route path="lifemap" element={<LifeMapDashboard/>}/><Route path="pain-map" element={<PainMapPage/>}/><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes></React.Suspense></motion.main><div className="workspace-footer">{translateUI("Manyam SickleCare AI ")}<span>{translateUI("Thoughtfully built for healthier communities")}</span><ShieldCheck size={14} />{translateUI(" Synthetic data")}</div></div></div>;
 }
 function Heading({
   eyebrow = 'COMMUNITY HEALTH',

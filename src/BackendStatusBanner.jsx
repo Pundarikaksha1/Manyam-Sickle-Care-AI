@@ -38,7 +38,7 @@ export default function BackendStatusBanner({ onStatusChange, compact = false, p
   let bg = '#f1f5f9';
   let border = '#cbd5e1';
   let color = '#334155';
-  let icon = <Loader2 size={14} className="st-spin" aria-hidden="true" />;
+  let icon = <Loader2 size={14} aria-hidden="true" />;
   let headline = tr('Checking backend and AI model status…');
 
   if (status.checked) {

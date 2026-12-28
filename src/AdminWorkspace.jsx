@@ -86,24 +86,18 @@ function WorkspaceHeader({ title, description, action }) {
 function MonthlyScreenings() {
   const { tr, locale } = useI18n();
   const number = new Intl.NumberFormat(locale);
-  const total = trend.reduce((sum, item) => sum + item.screenings, 0);
   return <section className="admin-card admin-chart-card" aria-labelledby="monthly-screening-heading">
-    <div className="admin-card-head">
-      <div>
-        <h2 id="monthly-screening-heading">{tr('Monthly screening statistics')}</h2>
-        <p>{tr('Completed screenings by month in the sample history.')}</p>
-      </div>
-      <span className="st-badge st-badge-teal st-num">{number.format(total)} {tr('total')}</span>
-    </div>
+    <h2 id="monthly-screening-heading">{tr('Monthly screening statistics')}</h2>
+    <p>{tr('Completed screenings by month in the sample history.')}</p>
     <ul className="sr-only">{trend.map(({ month, screenings }) => <li key={month}>{tr(month)}: {number.format(screenings)}</li>)}</ul>
     <div className="admin-chart" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={trend} margin={{ top: 24, right: 8, left: 0, bottom: 0 }} accessibilityLayer={false}>
-          <CartesianGrid vertical={false} stroke="#dfe7ec" strokeDasharray="4 4" />
-          <XAxis dataKey="month" tickFormatter={tr} tick={{ fill: '#4f606f', fontSize: 12 }} tickLine={false} axisLine={false} />
-          <YAxis width={36} domain={[0, 800]} tickFormatter={value => number.format(value)} tick={{ fill: '#657786', fontSize: 11 }} tickLine={false} axisLine={false} />
-          <Bar dataKey="screenings" fill="#12304a" maxBarSize={52} radius={[4, 4, 0, 0]} isAnimationActive={false}>
-            <LabelList position="top" fill="#12304a" fontSize={11} fontWeight={600} formatter={value => number.format(value)} />
+          <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 4" />
+          <XAxis dataKey="month" tickFormatter={tr} tick={{ fill: '#475569', fontSize: 12 }} tickLine={false} axisLine={false} />
+          <YAxis width={36} domain={[0, 800]} tickFormatter={value => number.format(value)} tick={{ fill: '#475569', fontSize: 11 }} tickLine={false} axisLine={false} />
+          <Bar dataKey="screenings" fill="#1e3a8a" maxBarSize={60} radius={[5, 5, 0, 0]} isAnimationActive={false}>
+            <LabelList position="top" fill="#1e3a8a" fontSize={12} formatter={value => number.format(value)} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -111,96 +105,23 @@ function MonthlyScreenings() {
   </section>;
 }
 
-const rbacRows = [
-  ['ASHA Worker', 'Allowed', 'Denied', 'Denied', 'Denied', 'Denied', 'Denied'],
-  ['Laboratory Technician', 'View Linked', 'Verify Only', 'Allowed', 'Denied', 'Denied', 'Denied'],
-  ['Doctor', 'View Linked', 'Denied', 'Review Only', 'Allowed', 'Clinical Refer', 'Denied'],
-  ['PHC Medical Officer', 'Aggregate', 'Monitor', 'Monitor', 'Denied', 'Allowed', 'Denied'],
-  ['Administrator', 'Denied', 'Denied', 'Config Only', 'Denied (Strict)', 'Denied', 'Allowed'],
-];
-
 function Overview({ villages, campCount }) {
   const { tr, locale } = useI18n();
   const { staff } = useContext(AdminContext);
   const number = new Intl.NumberFormat(locale);
-  const totalRegistered = villages.reduce((sum, village) => sum + village.registered, 0);
-  const totalCompleted = villages.reduce((sum, village) => sum + (village.completed || 0), 0);
-  const totalPending = villages.reduce((sum, village) => sum + (village.pending || 0), 0);
-  const activeStaff = staff.filter(p => p.status === 'Active').length;
   const stats = [
-    ['Total users', staff.length, 'primary'],
-    ['Active users', activeStaff, 'success'],
-    ['Villages covered', villages.filter(village => village.completed > 0).length, 'primary'],
-    ['Total registered patients', totalRegistered, 'primary'],
-    ['Completed screenings', totalCompleted, 'primary'],
-    ['Pending screenings', totalPending, 'primary'],
-    ['Screening camps', campCount, 'primary'],
-    ['Inactive accounts', staff.length - activeStaff, 'danger'],
+    [Users, 'Total registered patients', villages.reduce((sum, village) => sum + village.registered, 0)],
+    [UserRoundCheck, 'Total healthcare staff', staff.length],
+    [MapPin, 'Villages covered', villages.filter(village => village.completed > 0).length],
+    [CalendarDays, 'Screening camps', campCount],
   ];
   return <>
-    <WorkspaceHeader title="Admin dashboard" description="Oversee healthcare staff, village screening, RBAC policies and outreach camps." />
-    <dl className="admin-stats">{stats.map(([label, count, tone]) => <div className="admin-stat" key={label}>
-      <dt>{tr(label)}</dt><dd className={`st-num is-${count > 0 ? tone : 'primary'}`}>{number.format(count)}</dd>
+    <WorkspaceHeader title="Admin dashboard" description="Oversee healthcare staff, village screening and outreach camps." />
+    <dl className="admin-stats">{stats.map(([Icon, label, count]) => <div className="admin-stat" key={label}>
+      <span className="admin-stat-icon"><Icon size={21} aria-hidden="true" /></span>
+      <dt>{tr(label)}</dt><dd>{number.format(count)}</dd>
     </div>)}</dl>
-
-    <div className="admin-analytics-grid">
-      <MonthlyScreenings />
-      <section className="admin-card">
-        <div className="admin-card-head">
-          <div>
-            <h2>{tr('Active Users by Role')}</h2>
-            <p>{activeStaff} {tr('active of')} {staff.length} {tr('provisioned')}</p>
-          </div>
-          <span className="st-num admin-pct">{Math.round((activeStaff / Math.max(1, staff.length)) * 100)}%</span>
-        </div>
-        <div className="admin-role-bars">
-          {staff.map((person, i) => (
-            <div key={person.id} className="admin-role-bar-row">
-              <div><span>{tr(person.role)}</span><span className="st-mono">{person.id}</span></div>
-              <div className="admin-bar-track"><span style={{ width: person.status === 'Active' ? '100%' : '20%', background: i % 2 === 0 ? '#12304a' : '#087f8c' }} /></div>
-            </div>
-          ))}
-        </div>
-        <p className="admin-card-footnote">{tr('RBAC enforced across sample PHC clusters.')}</p>
-      </section>
-    </div>
-
-    <section className="admin-card admin-desktop-section">
-      <div className="admin-card-head">
-        <div>
-          <h2>{tr('User Management')}</h2>
-          <p>{tr('Provision accounts, assign authorized roles, and bind users to PHCs or laboratories.')}</p>
-        </div>
-        <Link className="admin-primary" to="/staff-management">{tr('Manage Staff')}</Link>
-      </div>
-      <AdminTable title="Sample staff roster" columns={['User ID', 'Name', 'Authorized Role', 'Assigned Location', 'Account Status']}
-        rows={staff.map(item => ({ id: item.id, cells: [
-          <span className="st-mono">{item.id}</span>, tr(item.name), tr(item.role), tr(item.village),
-          <span className={`admin-badge${item.status === 'Active' ? ' is-active' : ''}`}>{tr(item.status)}</span>,
-        ] }))} />
-    </section>
-
-    <section className="admin-card admin-desktop-section">
-      <div className="admin-card-head">
-        <div>
-          <h2>{tr('Role & Permission Matrix')}</h2>
-          <p>{tr('Strict clinical separation: Administrators cannot edit doctor clinical assessments.')}</p>
-        </div>
-        <span className="st-badge st-badge-neutral">{tr('RBAC Enforced')}</span>
-      </div>
-      <AdminTable title="Role and permission matrix" columns={['Role', 'Register / Intake', 'Collect Sample', 'Upload & Run AI', 'Edit Doctor Assessment', 'PHC Escalation', 'System Admin']}
-        rows={rbacRows.map(([roleName, ...perms]) => ({
-          id: roleName,
-          cells: [
-            tr(roleName),
-            ...perms.map(perm => perm === 'Denied (Strict)'
-              ? <span className="admin-strict-deny">{tr(perm)}</span>
-              : perm === 'Allowed'
-                ? <strong className="admin-allow">{tr(perm)}</strong>
-                : <span className="admin-perm-muted">{tr(perm)}</span>),
-          ],
-        }))} />
-    </section>
+    <MonthlyScreenings />
   </>;
 }
 
@@ -431,50 +352,47 @@ function SecurityGovernance() {
 
   return <section className="admin-card" aria-label={tr('RBAC, Audit Logs & Model Registry')}>
     <BackendStatusBanner compact />
-    <div className="admin-card-head">
-      <div>
-        <h2>{tr('Security, Audit Logs & Model Registry')}</h2>
-        <p>{tr('Model governance, user role updates, and immutable audit trail.')}</p>
-      </div>
-      <div className="admin-tab-group">
-        <Link className="admin-secondary" to="/analytics">{tr('Research Analytics')}</Link>
-        <button type="button" className={tab === 'models' ? 'admin-primary' : 'admin-secondary'} onClick={() => setTab('models')}>{tr('Model Versions')} ({models.length})</button>
-        <button type="button" className={tab === 'users' ? 'admin-primary' : 'admin-secondary'} onClick={() => setTab('users')}>{tr('Users & Roles')} ({users.length})</button>
-        <button type="button" className={tab === 'audit' ? 'admin-primary' : 'admin-secondary'} onClick={() => setTab('audit')}>{tr('Audit Logs')} ({logs.length})</button>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+      <h2 style={{ margin: 0 }}>{tr('Security, Audit Logs & Model Registry')}</h2>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <Link className="admin-primary" to="/analytics">{tr('Research Analytics')}</Link>
+        <button type="button" className="admin-primary" onClick={() => setTab('models')}>{tr('Model Versions')} ({models.length})</button>
+        <button type="button" className="admin-primary" onClick={() => setTab('users')}>{tr('Users & Roles')} ({users.length})</button>
+        <button type="button" className="admin-primary" onClick={() => setTab('audit')}>{tr('Audit Logs')} ({logs.length})</button>
       </div>
     </div>
     {loadError && <p className="admin-error" role="alert">{tr(loadError)} <button type="button" className="admin-secondary" style={{ marginLeft: '8px' }} onClick={loadAll}>{tr('Retry')}</button></p>}
-    {msg && <p className="admin-gov-notice" role="status">{tr(msg)}</p>}
-    {tab === 'models' && (models.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Version ID</th><th>Model</th><th>SHA-256</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    {msg && <p role="status">{msg}</p>}
+    {tab === 'models' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Version ID</th><th>Model</th><th>SHA-256</th><th>Status</th><th>Action</th></tr></thead><tbody>
       {models.map(m => <tr key={m.version_id}>
-        <td><code className="st-mono">{m.version_id}</code></td>
+        <td><code>{m.version_id}</code></td>
         <td>{m.model_name}<br /><small>{m.validation_status}</small></td>
-        <td><code className="st-mono">{m.sha256.slice(0, 12)}</code></td>
+        <td><code>{m.sha256.slice(0, 12)}</code></td>
         <td><strong>{m.deployment_status}</strong></td>
         <td>
-          {m.deployment_status !== 'active' ? <button type="button" className="admin-secondary" onClick={() => changeModelStatus(m.version_id, 'deploy')}>Deploy</button> : <button type="button" className="admin-secondary" onClick={() => changeModelStatus(m.version_id, 'rollback')}>Keep Active</button>}
+          {m.deployment_status !== 'active' ? <button type="button" onClick={() => changeModelStatus(m.version_id, 'deploy')}>Deploy</button> : <button type="button" onClick={() => changeModelStatus(m.version_id, 'rollback')}>Keep Active</button>}
         </td>
       </tr>)}
-    </tbody></table></div> : <p className="admin-empty-state">{tr('No model registry records loaded — start the governance backend or refresh when connected.')}</p>)}
-    {tab === 'users' && (users.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>User ID</th><th>Username</th><th>Full Name</th><th>Role</th></tr></thead><tbody>
+    </tbody></table></div>}
+    {tab === 'users' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>User ID</th><th>Username</th><th>Full Name</th><th>Role</th></tr></thead><tbody>
       {users.map(u => <tr key={u.user_id}>
-        <td><code className="st-mono">{u.user_id}</code></td>
+        <td><code>{u.user_id}</code></td>
         <td>{u.username}</td>
         <td>{u.full_name}</td>
         <td><select value={u.role} aria-label={`Role for ${u.username}`} onChange={e => updateRole(u.user_id, e.target.value)}>
           <option value="admin">admin</option><option value="doctor">doctor</option><option value="lab">lab</option><option value="asha">asha</option><option value="phc">phc</option>
         </select></td>
       </tr>)}
-    </tbody></table></div> : <p className="admin-empty-state">{tr('No live directory accounts returned — use Staff Management above for the sample roster.')}</p>)}
-    {tab === 'audit' && (logs.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Timestamp (UTC)</th><th>User / Role</th><th>Action</th><th>Result</th><th>Target</th></tr></thead><tbody>
+    </tbody></table></div>}
+    {tab === 'audit' && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Timestamp (UTC)</th><th>User / Role</th><th>Action</th><th>Result</th><th>Target</th></tr></thead><tbody>
       {logs.map(l => <tr key={l.audit_id}>
-        <td><small className="st-mono">{l.timestamp_utc.slice(0, 19).replace('T', ' ')}</small></td>
+        <td><small>{l.timestamp_utc.slice(0, 19).replace('T', ' ')}</small></td>
         <td>{l.user_role || 'anonymous'}</td>
-        <td><code className="st-mono">{l.action}</code></td>
+        <td><code>{l.action}</code></td>
         <td><strong>{l.result}</strong></td>
-        <td><small className="st-mono">{l.target_id || '-'}</small></td>
+        <td><small>{l.target_id || '-'}</small></td>
       </tr>)}
-    </tbody></table></div> : <p className="admin-empty-state">{tr('No audit log entries loaded — verify backend connectivity to view immutable logs.')}</p>)}
+    </tbody></table></div>}
   </section>;
 }
 
