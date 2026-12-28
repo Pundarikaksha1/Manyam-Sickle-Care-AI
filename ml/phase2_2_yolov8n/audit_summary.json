@@ -1,0 +1,157 @@
+{
+  "audit_version": "phase2_2_v1",
+  "valid_object_detection_annotations_available": false,
+  "ready_for_yolov8n_training": false,
+  "training_action": "STOPPED_PENDING_VERIFIED_BOUNDING_BOX_ANNOTATIONS",
+  "native_annotation_files": [],
+  "blockers": [
+    "Zero native object-detection annotation files (YOLO .txt, COCO .json, Pascal VOC .xml) exist in dataset/. Archive folders contain image-level binary labels only.",
+    "Incomplete IDB mask folders detected: IDB2=2, IDB3=2.",
+    "erythrocytesIDB2 mask.jpg contains 26 oversized connected components (>1.75x median area 23248.0 px^2) where touching RBCs are merged into a single contour.",
+    "erythrocytesIDB2/IDB3 masks contain foreground semantic masks rather than complete verified instance bounding boxes; peripheral/border RBCs unannotated in mask.jpg would act as false negatives in YOLO box regression without human annotation review."
+  ],
+  "datasets": {
+    "archive_1": {
+      "exists": true,
+      "image_count": 569,
+      "unique_sha256_count": 567,
+      "internal_exact_duplicates": 2,
+      "classes_or_folders": {
+        "Negatives": 147,
+        "Positives": 422
+      },
+      "formats": {
+        "JPEG": 569
+      },
+      "top_dimensions": {
+        "1000x1000": 26,
+        "1000x1004": 18,
+        "1000x995": 11,
+        "1000x1003": 11,
+        "1000x1005": 11,
+        "1000x994": 10,
+        "1000x1009": 9,
+        "1000x992": 8,
+        "1000x1031": 8,
+        "1000x991": 8
+      },
+      "annotation_files": []
+    },
+    "archive_2": {
+      "exists": true,
+      "image_count": 569,
+      "unique_sha256_count": 567,
+      "internal_exact_duplicates": 2,
+      "classes_or_folders": {
+        "Negatives": 147,
+        "Positives": 422
+      },
+      "formats": {
+        "JPEG": 569
+      },
+      "top_dimensions": {
+        "1000x1000": 26,
+        "1000x1004": 18,
+        "1000x995": 11,
+        "1000x1003": 11,
+        "1000x1005": 11,
+        "1000x994": 10,
+        "1000x1009": 9,
+        "1000x992": 8,
+        "1000x1031": 8,
+        "1000x991": 8
+      },
+      "annotation_files": []
+    },
+    "erythrocytesIDB1": {
+      "exists": true,
+      "full_smear_count": 196,
+      "full_smear_dimensions": {
+        "3264x2448": 196
+      },
+      "crop_classes": {
+        "circular": 202,
+        "elongated": 211,
+        "other": 213
+      },
+      "total_crops": 626,
+      "crop_dimensions": {
+        "80x80": 625,
+        "567x567": 1
+      },
+      "formats": {
+        "JPEG": 821,
+        "PNG": 1
+      },
+      "annotation_files": []
+    },
+    "erythrocytesIDB2": {
+      "exists": true,
+      "folder_count": 50,
+      "incomplete_folders": [
+        {
+          "folder": "24erythrocytesIDB2",
+          "missing_files": [
+            "mask-circular.jpg",
+            "mask-elongated.jpg",
+            "mask-other.jpg"
+          ]
+        },
+        {
+          "folder": "37erythrocytesIDB2",
+          "missing_files": [
+            "mask-circular.jpg"
+          ]
+        }
+      ],
+      "source_dimensions": {
+        "3136x2352": 50
+      },
+      "mask_dimensions": {
+        "784x588": 50
+      },
+      "annotation_files": [],
+      "total_components_ge_80px": 1899,
+      "total_tiny_noise_lt_80px": 38,
+      "median_component_area_px": 23248.0,
+      "suspected_merged_blobs_gt_1_75x_median": 26,
+      "edge_touching_components": 0
+    },
+    "erythrocytesIDB3": {
+      "exists": true,
+      "folder_count": 30,
+      "incomplete_folders": [
+        {
+          "folder": "08erythrocytesIDB3",
+          "missing_files": [
+            "mask.jpg"
+          ]
+        },
+        {
+          "folder": "11erythrocytesIDB3",
+          "missing_files": [
+            "source.jpg"
+          ]
+        }
+      ],
+      "source_dimensions": {
+        "267x200": 29
+      },
+      "mask_dimensions": {
+        "267x200": 29
+      },
+      "annotation_files": [],
+      "total_components_ge_80px": 397,
+      "total_tiny_noise_lt_80px": 0,
+      "median_component_area_px": 624.0,
+      "suspected_merged_blobs_gt_1_75x_median": 17,
+      "edge_touching_components": 9
+    }
+  },
+  "duplicate_and_leakage_checks": {
+    "archive1_vs_archive2_exact_sha256_overlap": 567,
+    "idb1_vs_idb2_near_duplicates_dhash_le_4": 0,
+    "idb2_internal_near_duplicates_dhash_le_4": 0,
+    "idb2_vs_idb3_near_duplicates_dhash_le_4": 0
+  }
+}

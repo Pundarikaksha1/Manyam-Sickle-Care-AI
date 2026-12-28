@@ -7,8 +7,8 @@
 
 .phc-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6fbff}
 .phc-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3faff!important;flex-shrink:0}
-.phc-brand-emblem{position:relative;width:54px;height:68px;display:block}
-.phc-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #04254499)}
+.phc-brand-emblem{position:relative;width:56px;height:56px;display:block}
+.phc-brand-emblem img{height:100%;width:100%;object-fit:contain;border-radius:12px;filter:drop-shadow(0 1px 6px #04254499)}
 .phc-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fbff;filter:drop-shadow(0 1px 1px #0c578a)}
 .phc-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
 .phc-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
@@ -100,7 +100,7 @@
   .phc-portal .phc-scene .phc-scene-photo{object-position:62% center}
   .phc-portal .phc-scene .phc-scene-shade{background:linear-gradient(90deg,#052847f2 0%,#063055c8 50%,#073a6626 90%),linear-gradient(0deg,#05284788,transparent 75%)}
   .phc-header{top:14px;left:4.5%;right:4.5%;gap:10px}
-  .phc-brand-emblem{width:38px;height:48px}
+  .phc-brand-emblem{width:42px;height:42px}
   .phc-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
   .phc-brand>span:last-child{font-size:21px}
   .phc-brand strong{font-size:16px}

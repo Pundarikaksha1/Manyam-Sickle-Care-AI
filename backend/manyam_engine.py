@@ -19,6 +19,12 @@ import pandas as pd
 logger = logging.getLogger("manyam_engine")
 BACKEND_DIR = Path(__file__).resolve().parent
 
+from rbc_detector_service import (
+    build_detections_from_localizer_candidates,
+    clamp_bbox_xyxy,
+    get_yolo_detector_status,
+)
+
 
 maximum_filter = getattr(importlib.import_module('scipy.ndimage._filters'), 'maximum_filter')
 import numpy as np
@@ -799,12 +805,17 @@ def analyze_full_blood_smear(pair):
 
             cell_crops[cell_id] = crop
 
+        bbox_xyxy, bbox_xywh = clamp_bbox_xyxy(x1, y1, x2, y2, width, height)
+
         records.append({
 
             "Cell ID": cell_id,
             "X": ox,
             "Y": oy,
             "Crop Size": size,
+            "bbox": bbox_xyxy,
+            "bbox_xyxy": bbox_xyxy,
+            "bbox_xywh": bbox_xywh,
             "Localization Score": float(score),
             "Issues": issues,
             "RBC Score (%)": None,
@@ -1596,8 +1607,35 @@ def analyze_image(image_path, include_explainability: bool = True):
             "reason": "Explainability disabled for this call.",
         }
 
+    img_height, img_width = image.shape[:2]
     del crops, image
     gc.collect()
+
+    candidates_records = json.loads(
+        results.to_json(
+            orient="records",
+            double_precision=12
+        )
+    )
+    rbc_detections = build_detections_from_localizer_candidates(
+        candidates_records,
+        img_width,
+        img_height,
+    )
+    yolo_status = get_yolo_detector_status()
+    detector_version = (
+        f"YOLOv8n ({Path(yolo_status['weights_path']).name})"
+        if yolo_status.get("loaded") and yolo_status.get("weights_path")
+        else "RBC Localizer V2 (provisional crop boxes; YOLOv8n awaiting verified annotations)"
+    )
+    detector_warnings = []
+    if not yolo_status.get("loaded"):
+        detector_warnings.append(
+            "YOLOv8n single-class RBC weights are awaiting human-verified bounding boxes; "
+            "displaying provisional RBC Localizer V2 bounding boxes separated from morphology labels."
+        )
+    if not rbc_detections:
+        detector_warnings.append("No individual RBC bounding boxes were detected in this image.")
 
     raw_cnn_probabilities = [
         {
@@ -1696,12 +1734,24 @@ def analyze_image(image_path, include_explainability: bool = True):
 
         "explainability": explainability,
 
-        "candidates": json.loads(
-            results.to_json(
-                orient="records",
-                double_precision=12
-            )
-        ),
+        "image_dimensions": {
+            "width": img_width,
+            "height": img_height,
+        },
+
+        "detection_status": "provisional_localizer_fallback" if rbc_detections else "no_detections",
+
+        "detections": rbc_detections,
+
+        "detection_count": len(rbc_detections),
+
+        "detector_version": detector_version,
+
+        "detector_warnings": detector_warnings,
+
+        "detector_errors": [],
+
+        "candidates": candidates_records,
 
         "classifier_mapping_verified": True,
 

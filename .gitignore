@@ -26,6 +26,9 @@ ml/svm/data/train/*
 !ml/svm/data/train/.gitkeep
 ml/svm/data/val/*
 !ml/svm/data/val/.gitkeep
+ml/phase2_2_yolov8n/prepared_draft/
+ml/phase2_2_yolov8n/prepared_verified/
+ml/phase2_2_yolov8n/runs/
 *.zip
 *.tar.gz
 *.7z

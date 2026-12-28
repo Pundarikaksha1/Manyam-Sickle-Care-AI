@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Camera, CheckCircle2, FileText, FlaskConical, Microscope, Plus, ShieldCheck, UploadCloud } from 'lucide-react';
+import { ArrowRight, Camera, CheckCircle2, Eye, EyeOff, FileText, FlaskConical, Microscope, Plus, RotateCcw, ShieldCheck, UploadCloud, ZoomIn, ZoomOut } from 'lucide-react';
 import CameraCapture from './CameraCapture';
 import BackendStatusBanner from './BackendStatusBanner';
 import { useApp } from './appContext';
@@ -44,14 +44,238 @@ function displayMorphologyLabel(cls) {
   if (cls === 'Other') return 'Other (provisional)';
   return cls || 'Not Classified';
 }
-function CandidateResultImage({ analysis }) {
+function normalizeRbcDetections(analysis) {
+  const status = analysis?.detection_status;
+  const hasErrors = Array.isArray(analysis?.detector_errors) && analysis.detector_errors.length > 0;
+  if (!analysis || status === 'failed' || status === 'model_unavailable' || hasErrors) {
+    return [];
+  }
+  if (Array.isArray(analysis.detections)) {
+    return analysis.detections.filter(d => d && Array.isArray(d.bbox_xyxy || d.bbox) && (d.bbox_xyxy || d.bbox).length === 4);
+  }
+  const cands = Array.isArray(analysis.candidates) ? analysis.candidates : [];
+  const w = Number(analysis.image_dimensions?.width || analysis.image_width || 0);
+  const h = Number(analysis.image_dimensions?.height || analysis.image_height || 0);
+  return cands
+    .filter(c => c && (Array.isArray(c.bbox_xyxy || c.bbox) || (Number.isFinite(c.X) && Number.isFinite(c.Y))))
+    .map((c, idx) => {
+      let box = c.bbox_xyxy || c.bbox;
+      if (!Array.isArray(box) || box.length !== 4) {
+        const size = Math.max(8, Number(c['Crop Size'] || 32));
+        const half = size / 2;
+        const x1 = Math.max(0, Math.round(Number(c.X) - half));
+        const y1 = Math.max(0, Math.round(Number(c.Y) - half));
+        const x2 = w > 0 ? Math.min(w, Math.round(Number(c.X) + half)) : Math.round(Number(c.X) + half);
+        const y2 = h > 0 ? Math.min(h, Math.round(Number(c.Y) + half)) : Math.round(Number(c.Y) + half);
+        box = [x1, y1, Math.max(x1 + 1, x2), Math.max(y1 + 1, y2)];
+      }
+      const conf = Number(c['Localization Score'] ?? 0);
+      return {
+        cell_id: c['Cell ID'] || idx + 1,
+        class_label: 'RBC',
+        bbox_xyxy: box,
+        confidence: Math.max(0, Math.min(1, conf)),
+        provisional_morphology: c.Morphology,
+        partially_visible: Array.isArray(c.Issues) && c.Issues.includes('Incomplete Edge Cell'),
+      };
+    });
+}
+function CandidateResultImage({ analysis, previewSrc = '' }) {
   const { tr } = useI18n();
-  const image = analysis.explainability?.original_image;
-  if (!image) return null;
-  return <div className="lab-quality">
-    <h3>{tr('Result image')}</h3>
-    <img src={image} alt={tr('Original blood smear image')} style={{ display: 'block', width: '100%', height: 'auto', borderRadius: '8px' }} />
-    <small>{tr('CNN candidate labels are experimental and do not confirm a diagnosis.')}</small>
+  const image = analysis.explainability?.original_image || previewSrc || analysis.preview_src || '';
+  const detections = normalizeRbcDetections(analysis);
+  const detectorErrors = Array.isArray(analysis.detector_errors) ? analysis.detector_errors : [];
+  const detectorWarnings = Array.isArray(analysis.detector_warnings) ? analysis.detector_warnings : [];
+  const detectionStatus = analysis.detection_status || (detections.length ? 'provisional_localizer_fallback' : 'no_detections');
+  const hasError = detectionStatus === 'failed' || detectionStatus === 'model_unavailable' || detectorErrors.length > 0;
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [selectedCellId, setSelectedCellId] = useState(null);
+  const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const dragRef = useRef(null);
+
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setSelectedCellId(detections[0]?.cell_id ?? null);
+  }, [analysis.analysis_id, analysis.image, detections.length]);
+
+  const imgW = Number(analysis.image_dimensions?.width || analysis.image_width || naturalSize.width || 0);
+  const imgH = Number(analysis.image_dimensions?.height || analysis.image_height || naturalSize.height || 0);
+  const detectionCount = Number.isFinite(analysis.detection_count) ? analysis.detection_count : detections.length;
+  const selectedDet = detections.find(d => d.cell_id === selectedCellId) || detections[0] || null;
+  const strokeWidth = imgW > 0 ? Math.max(1.5, Math.min(6, imgW / 320)) : 2;
+  const labelFontSize = imgW > 0 ? Math.max(10, Math.min(36, imgW / 65)) : 12;
+
+  function adjustZoom(delta) {
+    setZoom(prev => {
+      const next = Math.max(1, Math.min(3, Number((prev + delta).toFixed(2))));
+      if (next === 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
+  }
+  function resetView() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+  function handlePointerDown(event) {
+    if (zoom <= 1) return;
+    dragRef.current = { x: event.clientX - pan.x, y: event.clientY - pan.y };
+  }
+  function handlePointerMove(event) {
+    if (!dragRef.current) return;
+    setPan({ x: event.clientX - dragRef.current.x, y: event.clientY - dragRef.current.y });
+  }
+  function handlePointerUp() {
+    dragRef.current = null;
+  }
+
+  return <div className="lab-quality rbc-viewer-card" data-testid="rbc-detection-viewer">
+    <div className="rbc-viewer-header">
+      <div>
+        <h3>{tr('RBC Bounding-Box Viewer')}</h3>
+        <p className="rbc-viewer-meta">
+          <strong>{tr('Detected RBCs')}:</strong> <span data-testid="rbc-detection-count">{hasError ? 0 : detectionCount}</span>
+          {' · '}<strong>{tr('Detection status')}:</strong> <code data-testid="rbc-detection-status">{detectionStatus}</code>
+          {analysis.detector_version && <> · <span>{analysis.detector_version}</span></>}
+        </p>
+      </div>
+      <div className="rbc-viewer-controls" role="toolbar" aria-label={tr('Image viewer controls')}>
+        <button
+          type="button"
+          className="rbc-ctrl-btn"
+          aria-pressed={showBoxes}
+          onClick={() => setShowBoxes(v => !v)}
+          data-testid="toggle-bboxes-btn"
+        >
+          {showBoxes ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+          {tr(showBoxes ? 'Hide boxes' : 'Show boxes')}
+        </button>
+        <button type="button" className="rbc-ctrl-btn" aria-label={tr('Zoom out')} onClick={() => adjustZoom(-0.5)} disabled={zoom <= 1}>
+          <ZoomOut size={15} aria-hidden="true" />
+        </button>
+        <span className="rbc-zoom-readout" data-testid="rbc-zoom-level">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="rbc-ctrl-btn" aria-label={tr('Zoom in')} onClick={() => adjustZoom(0.5)} disabled={zoom >= 3}>
+          <ZoomIn size={15} aria-hidden="true" />
+        </button>
+        <button type="button" className="rbc-ctrl-btn" aria-label={tr('Reset view')} onClick={resetView} disabled={zoom === 1 && pan.x === 0 && pan.y === 0}>
+          <RotateCcw size={15} aria-hidden="true" />
+          {tr('Reset')}
+        </button>
+      </div>
+    </div>
+
+    {hasError && (
+      <div className="lab-warning rbc-viewer-alert" role="alert" data-testid="rbc-detector-error">
+        {detectorErrors[0] || tr('RBC bounding-box detection failed or model unavailable. No boxes shown.')}
+      </div>
+    )}
+
+    {!hasError && detectionCount === 0 && (
+      <div className="lab-warning" role="status" data-testid="rbc-empty-state">
+        {tr('No individual RBC bounding boxes were detected in this image.')}
+      </div>
+    )}
+
+    {!hasError && detectorWarnings.length > 0 && (
+      <p className="rbc-viewer-warning">{detectorWarnings[0]}</p>
+    )}
+
+    {image && (
+      <div
+        className={`rbc-bbox-viewport${zoom > 1 ? ' is-pannable' : ''}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        data-testid="rbc-bbox-viewport"
+      >
+        <div
+          className="rbc-bbox-stage"
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center' }}
+          data-testid="rbc-bbox-stage"
+        >
+          <div
+            className="rbc-bbox-canvas"
+            style={imgW > 0 && imgH > 0 ? { aspectRatio: `${imgW} / ${imgH}` } : undefined}
+          >
+            <img
+              src={image}
+              alt={tr('Original blood smear image')}
+              className="rbc-bbox-img"
+              draggable={false}
+              onLoad={e => setNaturalSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
+              data-testid="rbc-original-image"
+            />
+            {showBoxes && !hasError && detections.length > 0 && imgW > 0 && imgH > 0 && (
+              <svg
+                className="rbc-bbox-svg"
+                viewBox={`0 0 ${imgW} ${imgH}`}
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={tr('RBC bounding-box overlay')}
+                data-testid="rbc-bbox-svg"
+              >
+                {detections.map(det => {
+                  const box = det.bbox_xyxy || det.bbox;
+                  const [x1, y1, x2, y2] = box;
+                  const bw = Math.max(1, x2 - x1);
+                  const bh = Math.max(1, y2 - y1);
+                  const confPct = Math.round((Number.isFinite(det.confidence) ? det.confidence * 100 : (det.confidence_percent ?? 0)));
+                  const isSelected = selectedDet && selectedDet.cell_id === det.cell_id;
+                  return (
+                    <g
+                      key={det.cell_id}
+                      className={`rbc-bbox-group${isSelected ? ' is-selected' : ''}`}
+                      data-testid={`rbc-bbox-${det.cell_id}`}
+                      data-cell-id={det.cell_id}
+                      data-bbox={`${x1},${y1},${x2},${y2}`}
+                      onClick={e => { e.stopPropagation(); setSelectedCellId(det.cell_id); }}
+                    >
+                      <rect
+                        x={x1}
+                        y={y1}
+                        width={bw}
+                        height={bh}
+                        strokeWidth={isSelected ? strokeWidth * 1.6 : strokeWidth}
+                        vectorEffect="non-scaling-stroke"
+                        className="rbc-bbox-rect"
+                      />
+                      <text
+                        x={x1}
+                        y={Math.max(labelFontSize, y1 - 3)}
+                        fontSize={labelFontSize}
+                        className="rbc-bbox-label"
+                      >
+                        #{det.cell_id} · RBC {confPct}%
+                      </text>
+                      <title>{`Cell #${det.cell_id} | RBC (${confPct}%) | Box [${x1}, ${y1}, ${x2}, ${y2}]`}</title>
+                    </g>
+                  );
+                })}
+              </svg>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {selectedDet && showBoxes && !hasError && (
+      <div className="rbc-selected-inspector" data-testid="rbc-selected-inspector">
+        <strong>#{selectedDet.cell_id} · {selectedDet.class_label || 'RBC'}</strong>
+        {' · '}
+        <span>{tr('Confidence')}: {Math.round((Number.isFinite(selectedDet.confidence) ? selectedDet.confidence * 100 : (selectedDet.confidence_percent ?? 0)))}%</span>
+        {' · '}
+        <span>{tr('Box')}: [{(selectedDet.bbox_xyxy || selectedDet.bbox).join(', ')}] px</span>
+        {selectedDet.overlapping_cell && <span className="rbc-overlap-pill"> · {tr('Overlapping RBC')}</span>}
+        {selectedDet.provisional_morphology && (
+          <span className="rbc-morph-note"> · {tr('Experimental morphology note')}: {displayMorphologyLabel(selectedDet.provisional_morphology)}</span>
+        )}
+      </div>
+    )}
+
+    <small>{tr('Bounding boxes indicate single-class RBC localization only and do not confirm sickle cell disease.')}</small>
   </div>;
 }
 
@@ -220,7 +444,7 @@ function ReportControls({ analysis, sample }) {
   </div>;
 }
 
-function AnalysisSummary({ analysis, sample }) {
+function AnalysisSummary({ analysis, sample, previewSrc = '' }) {
   const { tr } = useI18n();
   if (analysis.demo) return <><Status tone="neutral">{tr('No inference')}</Status><p className="lab-muted">{tr('No model inference was run for this synthetic sample.')}</p></>;
   const rawCounts = analysis.cnn_provisional_morphology_counts || analysis.morphology_counts || {};
@@ -272,7 +496,7 @@ function AnalysisSummary({ analysis, sample }) {
       </p>
     </div>}
     <p className="lab-muted">{tr(analysis.warning || 'Experimental predictions. Candidate counts and morphology labels are not verified. Expert review is required.')}</p>
-    <CandidateResultImage analysis={analysis} />
+    <CandidateResultImage analysis={analysis} previewSrc={previewSrc} />
     <div className="lab-findings">
       <div><span>{tr('Detected candidates')}</span><strong>{analysis.detected_candidates}</strong></div>
       <div><span>{tr('Classified candidates')}</span><strong>{analysis.classified_candidates}</strong></div>
@@ -533,7 +757,7 @@ function Analysis() {
   const history = Array.isArray(sample?.analysisHistory) ? sample.analysisHistory : [];
   const activeAnalysis = sample?.analysis && !sample.analysis.demo ? sample.analysis : null;
   const unavailableMsg = backendStatus?.checked && !backendReady ? getBackendUnavailableMessage(backendStatus) : '';
-  return <div className="lab-page" onPaste={handlePaste}><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><BackendStatusBanner onStatusChange={setBackendStatus} /><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG, PNG, WebP, BMP, TIFF, GIF or paste screenshot (Ctrl+V) · up to 10 MB each')}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.gif" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Candidate centers are provisional and are not validated bounding boxes.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button>{canRetry && !running && <button type="button" className="lab-row-link" onClick={run} disabled={!canRun}>{tr('Retry analysis')}</button>}</div>{sample?.submitted && <p className="lab-muted" role="note" style={{ marginTop: '8px' }}>{tr('This sample has already been submitted to a doctor. Select an unsubmitted sample (e.g. LAB-2401) to run research analysis.')}</p>}{unavailableMsg && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{unavailableMsg}</p>}{analysisError && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{tr(analysisError)}</p>}<p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample}/><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.final_result === 'NEGATIVE' ? 0 : (item.morphology_counts?.Elongated ?? 0)} / Abnormal:{item.final_result === 'NEGATIVE' ? (item.morphology_counts?.Other ?? 0) + (item.morphology_counts?.Elongated ?? 0) : (item.morphology_counts?.Other ?? 0)}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
+  return <div className="lab-page" onPaste={handlePaste}><PageHeader eyebrow="IMAGE REVIEW" title="AI analysis" description="Run experimental research analysis on uploaded blood smear images."><Link className="lab-row-link" to="/history">{tr('Analysis History & Review')}<ArrowRight size={16} aria-hidden="true" /></Link><Link className="lab-row-link" to="/analytics">{tr('Research Analytics')}<ArrowRight size={16} aria-hidden="true" /></Link></PageHeader><BackendStatusBanner onStatusChange={setBackendStatus} /><div className="lab-two-col"><section className="lab-card"><h2>{tr('Select sample')}</h2><label className="lab-field">{tr('Sample ID')}<select value={sample?.sampleId || ''} onChange={event => setParams({ sample: event.target.value })}>{samples.map(item => <option key={item.sampleId} value={item.sampleId}>{item.sampleId} · {item.patientId}</option>)}</select></label><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}><button type="button" className={inputMode === 'upload' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('upload')}><UploadCloud size={16} />{tr('Upload Image')}</button><button type="button" className={inputMode === 'camera' ? 'lab-primary' : 'lab-row-link'} onClick={() => setInputMode('camera')}><Camera size={16} />{tr('Open Camera')}</button></div>{inputMode === 'camera' ? <CameraCapture onConfirm={handleCameraConfirm} onClose={() => setInputMode('upload')} /> : <label className="lab-upload"><UploadCloud size={26} aria-hidden="true" /><strong>{tr('Upload blood smear images')}</strong><span>{tr('JPEG, PNG, WebP, BMP, TIFF, GIF or paste screenshot (Ctrl+V) · up to 10 MB each')}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.gif" multiple aria-label={tr('Upload blood smear image')} onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /></label>}<div className={`lab-preview${running ? ' is-scanning' : ''}`} aria-label={tr('Microscopic image preview')}>{preview ? <img src={preview.src} alt={tr('Uploaded sample smear preview')} /> : <div><Microscope size={34} aria-hidden="true" /><span>{tr('Microscopic image preview')}</span></div>}{running && <><div className="lab-laser-beam" aria-hidden="true" /><span className="lab-laser-badge">{tr('Scanning blood smear…')}</span></>}</div>{activeAnalysis && <p className="lab-muted">{tr('Individual RBC bounding boxes are experimental localization outputs separated from morphology classification and require expert review.')}</p>}<div className="lab-quality"><h3>{tr('Image quality assessment')}</h3><p>{tr(quality)}{preview && <span> · {preview.width} × {preview.height} px</span>}{previews.length > 1 && <span> · {previews.length} {tr('images selected')}</span>}</p><small>{tr('Technical resolution check only; blur, staining and clinical quality are not assessed.')}</small></div><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="lab-primary" onClick={run} disabled={!canRun || running}><Microscope size={17} aria-hidden="true" />{tr(running ? 'Running research analysis…' : 'Run research analysis')}</button>{canRetry && !running && <button type="button" className="lab-row-link" onClick={run} disabled={!canRun}>{tr('Retry analysis')}</button>}</div>{sample?.submitted && <p className="lab-muted" role="note" style={{ marginTop: '8px' }}>{tr('This sample has already been submitted to a doctor. Select an unsubmitted sample (e.g. LAB-2401) to run research analysis.')}</p>}{unavailableMsg && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{unavailableMsg}</p>}{analysisError && <p className="lab-warning" role="alert" style={{ marginTop: '8px' }}>{tr(analysisError)}</p>}<p className="lab-inline-message" role="status">{tr(message)}</p></section><section className="lab-card"><h2>{tr('Research model findings')}</h2>{sample?.analysis ? <><AnalysisSummary analysis={sample.analysis} sample={sample} previewSrc={preview?.src || ''} /><div className="lab-warning">{tr('Research use only. Not a confirmed medical diagnosis. A qualified expert must review these results.')}</div>{history.length > 1 && <div className="lab-quality"><h3>{tr('Analysis history')} ({history.length})</h3>{history.map(item => <p key={item.analysis_id || item.image}><strong>{item.image}</strong> · {item.detected_candidates} {tr('detected')}, {item.classified_candidates} {tr('classified')} (Normal:{item.morphology_counts?.Circular ?? 0} / CNN elongated candidate:{item.final_result === 'NEGATIVE' ? 0 : (item.morphology_counts?.Elongated ?? 0)} / Abnormal:{item.final_result === 'NEGATIVE' ? (item.morphology_counts?.Other ?? 0) + (item.morphology_counts?.Elongated ?? 0) : (item.morphology_counts?.Other ?? 0)}) · <code>{(item.analysis_id || '').slice(0, 8)}</code></p>)}</div>}</> : <p className="lab-empty">{tr('No research analysis has been run for this sample.')}</p>}</section></div></div>;
 }
 
 function LabResults() {

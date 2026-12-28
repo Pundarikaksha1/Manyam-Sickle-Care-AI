@@ -6,8 +6,8 @@
 
 .doctor-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6ffff}
 .doctor-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3ffff!important;flex-shrink:0}
-.doctor-brand-emblem{position:relative;width:54px;height:68px;display:block}
-.doctor-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #05382a99)}
+.doctor-brand-emblem{position:relative;width:56px;height:56px;display:block}
+.doctor-brand-emblem img{height:100%;width:100%;object-fit:contain;border-radius:12px;filter:drop-shadow(0 1px 6px #05382a99)}
 .doctor-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fffc;filter:drop-shadow(0 1px 1px #107d6d)}
 .doctor-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
 .doctor-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
@@ -127,7 +127,7 @@
   .doctor-portal .doctor-scene .doctor-scene-photo{object-position:56% center}
   .doctor-portal .doctor-scene .doctor-scene-shade{background:linear-gradient(90deg,#003630f2 0%,#003b35c8 45%,#00383126 88%),linear-gradient(0deg,#003c3688,transparent 75%)}
   .doctor-header{top:14px;left:4.5%;right:4.5%;gap:10px}
-  .doctor-brand-emblem{width:38px;height:48px}
+  .doctor-brand-emblem{width:42px;height:42px}
   .doctor-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
   .doctor-brand>span:last-child{font-size:21px}
   .doctor-brand strong{font-size:16px}

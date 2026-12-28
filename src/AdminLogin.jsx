@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {ArrowRight,ChevronDown,Database,Fingerprint,Headset,Plus,Settings,ShieldCheck,Users} from 'lucide-react';
+import {ArrowRight,ChevronDown,Database,Fingerprint,Headset,Settings,ShieldCheck,Users} from 'lucide-react';
 import {LanguageSelect,useI18n} from './i18n';
 import {Modal} from './community/shared';
 import { StaffCredentials, StaffLoginFeedback } from './StaffLogin';
@@ -9,7 +9,7 @@ import './admin-login.css';
 function AdminBrand(){
   const{tr}=useI18n();
   return <Link to="/" className="admin-brand" aria-label="Manyam SickleCare AI">
-    <span className="admin-brand-emblem"><img src="/brand/manyam-emblem.webp" alt=""/><Plus size={24} strokeWidth={4}/></span>
+    <span className="admin-brand-emblem"><img src="/brand/manyam-emblem.webp" alt=""/></span>
     <span>Manyam<strong>SickleCare AI</strong><small>{tr('Health for Every Home')}</small></span>
   </Link>;
 }

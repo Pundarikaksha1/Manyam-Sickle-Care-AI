@@ -1,5 +1,5 @@
-const CACHE='manyam-community-v10';
-const STATIC_FILES=/*__PRECACHE__*/['/','/manifest.webmanifest','/brand/manyam-emblem.webp'];
+const CACHE='manyam-community-v11';
+const STATIC_FILES=/*__PRECACHE__*/['/','/manifest.webmanifest','/favicon.ico','/brand/manyam-emblem.webp','/brand/manyam-icon-64.png','/brand/manyam-icon-192.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(STATIC_FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});
 // Only this explicit list of public, immutable assets may ignore request Vary headers.

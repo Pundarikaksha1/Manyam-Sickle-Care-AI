@@ -7,8 +7,8 @@
 
 .lab-header{position:absolute;left:3.6%;top:24px;z-index:4;display:flex;align-items:center;gap:24px;color:#f6ffff}
 .lab-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3ffff!important;flex-shrink:0}
-.lab-brand-emblem{position:relative;width:54px;height:68px;display:block}
-.lab-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #05382a99)}
+.lab-brand-emblem{position:relative;width:56px;height:56px;display:block}
+.lab-brand-emblem img{height:100%;width:100%;object-fit:contain;border-radius:12px;filter:drop-shadow(0 1px 6px #05382a99)}
 .lab-brand-emblem>svg{position:absolute;left:17px;top:24px;color:#f5fffc;filter:drop-shadow(0 1px 1px #107d6d)}
 .lab-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:27px;font-weight:800;line-height:1.06;letter-spacing:-.7px}
 .lab-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700;margin-top:2px}
@@ -109,7 +109,7 @@
   .lab-portal .lab-scene .lab-scene-photo{object-position:62% center}
   .lab-portal .lab-scene .lab-scene-shade{background:linear-gradient(90deg,#003630f2 0%,#003b35c8 50%,#00383126 90%),linear-gradient(0deg,#003c3688,transparent 75%)}
   .lab-header{top:14px;left:4.5%;right:4.5%;gap:10px}
-  .lab-brand-emblem{width:38px;height:48px}
+  .lab-brand-emblem{width:42px;height:42px}
   .lab-brand-emblem>svg{left:11px;top:17px;width:18px;height:18px}
   .lab-brand>span:last-child{font-size:21px}
   .lab-brand strong{font-size:16px}

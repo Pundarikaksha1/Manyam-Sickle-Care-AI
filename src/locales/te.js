@@ -13,8 +13,9 @@ import {doctorLoginTe} from './doctor-login-te';
 import {adminLoginTe} from './admin-login-te';
 import {labLoginTe} from './lab-login-te';
 import {phcLoginTe} from './phc-login-te';
+import {awarenessTe} from './awareness-te';
 // English source phrases are keys. IDs, credentials and stored form values are never translated.
-export const te={...communityTe,...aadhaarTe,...bloodReportTe,...geminiTe,...manualRegistrationTe,...workerLoginTe,...doctorLoginTe,...adminLoginTe,...labLoginTe,...phcLoginTe,...ashaTe,...labDashboardTe,...doctorDashboardTe,...adminDashboardTe,...phcPreviewTe,
+export const te={...communityTe,...aadhaarTe,...bloodReportTe,...geminiTe,...manualRegistrationTe,...workerLoginTe,...doctorLoginTe,...adminLoginTe,...labLoginTe,...phcLoginTe,...ashaTe,...labDashboardTe,...doctorDashboardTe,...adminDashboardTe,...phcPreviewTe,...awarenessTe,
   'Upload another image':'మరో చిత్రాన్ని అప్‌లోడ్ చేయండి',
   'Upload blood-smear image':'రక్తపు పూత చిత్రాన్ని అప్‌లోడ్ చేయండి',
   'The image could not be opened. Please choose another image.':'చిత్రాన్ని తెరవలేకపోయాం. మరో చిత్రాన్ని ఎంచుకోండి.',

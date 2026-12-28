@@ -1,13 +1,13 @@
 import React from 'react';
 import {Link,useLocation} from 'react-router-dom';
-import {Fingerprint,Headset,Plus} from 'lucide-react';
+import {Fingerprint,Headset} from 'lucide-react';
 import {useI18n} from './i18n';
 import {Modal} from './community/shared';
 
 export function PortalBrand({className='portal-brand',emblemClass='portal-brand-emblem'}){
   const{tr}=useI18n();
   return <Link to="/" className={className} aria-label="Manyam SickleCare AI">
-    <span className={emblemClass}><img src="/brand/manyam-emblem.webp" alt=""/><Plus size={24} strokeWidth={4}/></span>
+    <span className={emblemClass}><img src="/brand/manyam-emblem.webp" alt=""/></span>
     <span>Manyam<strong>SickleCare AI</strong><small>{tr('Health for Every Home')}</small></span>
   </Link>;
 }

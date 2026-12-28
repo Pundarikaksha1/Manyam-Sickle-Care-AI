@@ -1,0 +1,12 @@
+# Ultralytics YOLOv8n Single-Class RBC Object Detection Configuration (Phase 2.2)
+# IMPORTANT: Populate images/{train,val,test} and labels/{train,val,test} ONLY after
+# human verification & correction of merged/border RBC annotations (see draft_manifest.json).
+
+path: ./prepared_verified
+train: images/train
+val: images/val
+test: images/test
+
+nc: 1
+names:
+  0: RBC

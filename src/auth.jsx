@@ -107,7 +107,7 @@ export function canAccess(role, path) {
   return Boolean(role?.paths.includes(path));
 }
 
-export const publicPaths = ['/genetics', '/emergency', '/accessibility', '/lifemap', '/pain-map', '/health-kiosk'];
+export const publicPaths = ['/awareness', '/education', '/genetics', '/emergency', '/accessibility', '/lifemap', '/pain-map', '/health-kiosk'];
 
 export function AccessGate({ children }) {
   const { tr } = useI18n();

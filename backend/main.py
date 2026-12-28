@@ -65,6 +65,11 @@ from analytics_service import (
     export_analytics_pdf,
 )
 from svm_service import get_svm_status, predict_svm_if_available
+from rbc_detector_service import (
+    build_detections_from_localizer_candidates,
+    detect_rbcs_standalone,
+    get_yolo_detector_status,
+)
 from security_store import (
     AUDIT_RETENTION_DAYS,
     authenticate_user,
@@ -408,6 +413,7 @@ def model_status():
         "error": error,
         "package_dir": str(PACKAGE_DIR),
         "svm": get_svm_status(),
+        "rbc_detector": get_yolo_detector_status(),
         "research_only": True,
         "clinical_diagnosis": False,
     }
@@ -467,6 +473,7 @@ def model_information():
                 "positive_threshold": 0.15,
             }),
             get_svm_status(),
+            get_yolo_detector_status(),
         ],
         "classifier_mapping_verified": engine["config_class_mapping_independently_verified"],
         "training_preprocessing_verified": engine["config_training_preprocessing_verified"],
@@ -821,6 +828,40 @@ def _run_single_analysis(
 
     result["image_height"] = image_info["height"]
 
+    if "image_dimensions" not in result:
+        result["image_dimensions"] = {
+            "width": image_info["width"],
+            "height": image_info["height"],
+        }
+
+    if "detections" not in result:
+        fallback_detections = build_detections_from_localizer_candidates(
+            result.get("candidates") or [],
+            image_info["width"],
+            image_info["height"],
+        )
+        result["detections"] = fallback_detections
+        result["detection_count"] = len(fallback_detections)
+        result["detection_status"] = "provisional_localizer_fallback" if fallback_detections else "no_detections"
+        result.setdefault(
+            "detector_version",
+            "RBC Localizer V2 (provisional crop boxes; YOLOv8n awaiting verified annotations)",
+        )
+        result.setdefault("detector_warnings", [])
+        result.setdefault("detector_errors", [])
+    else:
+        result.setdefault("detection_count", len(result.get("detections") or []))
+        result.setdefault(
+            "detection_status",
+            "provisional_localizer_fallback" if result.get("detections") else "no_detections",
+        )
+        result.setdefault(
+            "detector_version",
+            "RBC Localizer V2 (provisional crop boxes; YOLOv8n awaiting verified annotations)",
+        )
+        result.setdefault("detector_warnings", [])
+        result.setdefault("detector_errors", [])
+
     result["research_only"] = True
 
     result["clinical_diagnosis"] = False
@@ -921,6 +962,70 @@ def analyze_smear(
         sample_id=sample_id,
         actor=actor,
     )
+
+
+@app.post("/api/v1/detect-rbc")
+def detect_rbc(
+    file: UploadFile = File(...),
+    conf_threshold: float = Form(0.25),
+    nms_iou: float = Form(0.45),
+    allow_localizer_fallback: bool = Form(True),
+    authorization: str | None = Header(default=None),
+):
+    actor = _require_auth(authorization, {"lab", "admin"}, "rbc_object_detection", target_type="smear")
+
+    yolo_status = get_yolo_detector_status()
+    if allow_localizer_fallback and not yolo_status.get("loaded") and not _ensure_models_ready():
+        file.file.close()
+        raise HTTPException(
+            status_code=503,
+            detail=_model_unavailable_detail(),
+        )
+
+    try:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        file.file.close()
+
+    image_info = validate_upload(data, filename=file.filename)
+    det_id = str(uuid.uuid4())
+
+    with tempfile.TemporaryDirectory() as folder:
+        image_path = Path(folder) / ("smear" + image_info["extension"])
+        image_path.write_bytes(data)
+
+        with inference_lock:
+            payload = detect_rbcs_standalone(
+                image_path,
+                conf_threshold=conf_threshold,
+                nms_iou=nms_iou,
+                allow_localizer_fallback=allow_localizer_fallback,
+                analyzer_fn=lambda p: analyze_image(p, include_explainability=False),
+            )
+
+    payload.update({
+        "detection_id": det_id,
+        "image": image_info["image_name"],
+        "image_sha256": image_info["image_sha256"],
+        "expert_review_required": True,
+        "yolo_detector_status": yolo_status,
+    })
+
+    log_audit(
+        action="rbc_object_detection",
+        result=payload.get("detection_status", "unknown"),
+        user_id=actor["user_id"] if actor else None,
+        user_role=actor["role"] if actor else None,
+        target_type="smear",
+        target_id=det_id,
+        correlation_id=det_id,
+        after_obj={
+            "image": image_info["image_name"],
+            "detection_count": payload.get("detection_count", 0),
+            "model_version": payload.get("model_version"),
+        },
+    )
+    return payload
 
 
 @app.post("/api/v1/analyze-smears")

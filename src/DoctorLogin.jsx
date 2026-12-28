@@ -10,7 +10,7 @@ import './doctor-login.css';
 function DoctorBrand(){
   const{tr}=useI18n();
   return <Link to="/" className="doctor-brand" aria-label="Manyam SickleCare AI">
-    <span className="doctor-brand-emblem"><img src="/brand/manyam-emblem.webp" alt=""/><Plus size={24} strokeWidth={4}/></span>
+    <span className="doctor-brand-emblem"><img src="/brand/manyam-emblem.webp" alt=""/></span>
     <span>Manyam<strong>Sickcare AI</strong><small>{tr('Health for Every Home')}</small></span>
   </Link>;
 }

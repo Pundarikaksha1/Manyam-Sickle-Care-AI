@@ -89,12 +89,7 @@ const KEY_FEATURES = [
 function PortalBrandMark() {
   return (
     <Link className="ap-brand" to="/" aria-label="Manyam Sickle Care AI">
-      <svg width="42" height="42" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M24 5C18 14 13 21 13 27a11 11 0 0 0 22 0c0-6-5-13-11-22Z" fill="#dc2626" />
-        <path d="M19 28a5 5 0 0 0 5 5" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-        <path d="M8 31c4 1 8 5 9 11-5-1-9-5-9-11Z" fill="#198754" />
-        <path d="M40 31c-4 1-8 5-9 11 5-1 9-5 9-11Z" fill="#198754" />
-      </svg>
+      <img src="/brand/manyam-emblem.webp" alt="" width="44" height="44" style={{ borderRadius: '10px', flexShrink: 0, objectFit: 'contain' }} />
       <span>
         <strong>Manyam Sickle Care AI</strong>
         <small>AI for Healthy Tribal Communities</small>
@@ -236,6 +231,7 @@ export default function PremiumLanding3D() {
               {tr('Home')}
             </button>
             <button type="button" onClick={() => scrollTo('how-it-works')}>{tr('About')}</button>
+            <Link to="/awareness">{tr('Awareness')}</Link>
             <button type="button" onClick={() => scrollTo('key-features')}>{tr('Features')}</button>
             <button type="button" onClick={() => scrollTo('how-it-works')}>{tr('How It Works')}</button>
             <Link to="/dashboard">{tr('Dashboard')}</Link>

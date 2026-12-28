@@ -6,8 +6,8 @@
 .worker-portal .worker-scene .worker-scene-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#00352ff2 0%,#003b37da 25%,#00383362 49%,#003b3010 71%),linear-gradient(0deg,#003b3270,transparent 55%,#00433c26)}
 .worker-header{position:absolute;left:4%;top:29px;z-index:4;display:flex;align-items:center;gap:28px;color:#f6ffff}
 .worker-brand{display:flex;align-items:center;gap:12px;text-decoration:none!important;color:#f3ffff!important;flex-shrink:0}
-.worker-brand-emblem{position:relative;width:58px;height:72px;display:block}
-.worker-brand-emblem img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 1px 6px #05382a99)}
+.worker-brand-emblem{position:relative;width:58px;height:58px;display:block}
+.worker-brand-emblem img{height:100%;width:100%;object-fit:contain;border-radius:12px;filter:drop-shadow(0 1px 6px #05382a99)}
 .worker-brand-emblem>svg{position:absolute;left:19px;top:26px;color:#f5fffc;filter:drop-shadow(0 1px 1px #107d6d)}
 .worker-brand>span:last-child{font-family:Manrope,'Noto Sans Telugu',sans-serif;font-size:28px;font-weight:800;line-height:1.1;letter-spacing:-.8px}
 .worker-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:600;margin-top:3px}
